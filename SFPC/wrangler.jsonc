@@ -1,0 +1,36 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sfpc-skyfirst",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "scrd-files",
+      "database_id": "6006fe24-6278-4989-8d94-fd4734d71679"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "STORAGE",
+      "bucket_name": "wed"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "triggers": {
+    "crons": ["0 18 * * SUN"]
+  },
+  "vars": {
+    "SITE_URL": "https://sfpc.skyfirst.io.vn",
+    "CONTACT_EMAIL": "sfpc@skyfirst.io.vn",
+    "AI_PRIORITY": "gemini_first",
+    "GEMINI_MODEL": "gemini-2.5-flash",
+    "WORKERS_AI_MODEL": "@cf/meta/llama-3.1-8b-instruct"
+  }
+}

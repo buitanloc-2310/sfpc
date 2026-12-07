@@ -1,0 +1,16 @@
+{
+  "name": "sfpc-skyfirst",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SFPC – Câu lạc bộ Tâm lý Xã hội Sky First (sfpc.skyfirst.io.vn) trên Cloudflare Workers, D1, R2 và Dual-AI",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init:local": "wrangler d1 execute scrd-files --local --file=./migrations/0001_initial_schema.sql",
+    "db:init:remote": "wrangler d1 execute scrd-files --remote --file=./migrations/0001_initial_schema.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
