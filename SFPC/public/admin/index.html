@@ -930,6 +930,7 @@
       if (isCloudflareBackend) {
         const res = await fetch("/api/auth/verify-pin", {
           method: "POST",
+          credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ pin })
         });
@@ -962,19 +963,44 @@
       const email = document.getElementById("login-email").value.trim().toLowerCase();
       const pass = document.getElementById("login-pass").value;
       const fb = document.getElementById("login-feedback");
+      const btn = loginForm.querySelector('button[type="submit"]');
+      if (!email || !pass) {
+        fb.className = "alert-box show error";
+        fb.textContent = "Vui lòng nhập đầy đủ email và mật khẩu.";
+        return;
+      }
       if (isCloudflareBackend) {
-        const res = await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password: pass })
-        });
-        const d = await res.json();
-        if (!res.ok) {
+        if (btn) { btn.disabled = true; btn.textContent = "Đang xác thực..."; }
+        fb.className = "alert-box";
+        try {
+          const res = await fetch("/api/auth/login", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password: pass })
+          });
+          const rawText = await res.text();
+          let d = {};
+          try { d = JSON.parse(rawText); } catch { d = { error: "Phản hồi máy chủ không hợp lệ (HTTP " + res.status + ")." }; }
+          if (!res.ok) {
+            fb.className = "alert-box show error";
+            fb.textContent = d.error || "Email hoặc mật khẩu chưa đúng.";
+            if (btn) { btn.disabled = false; btn.textContent = "Đăng nhập vào Cổng SFPC"; }
+            return;
+          }
+          fb.className = "alert-box show success";
+          fb.textContent = "Đăng nhập thành công! Đang mở Cổng Quản trị...";
+          window.location.replace("/admin");
+        } catch (err) {
           fb.className = "alert-box show error";
-          fb.textContent = d.error || "Email hoặc mật khẩu chưa đúng.";
-          return;
+          fb.textContent = "Lỗi kết nối máy chủ: " + (err?.message || "Vui lòng thử lại.");
+          if (btn) { btn.disabled = false; btn.textContent = "Đăng nhập vào Cổng SFPC"; }
         }
-        window.location.href = "/admin";
+        return;
+      }
+      if (!adminAccount) {
+        fb.className = "alert-box show error";
+        fb.textContent = "Không kết nối được máy chủ xác thực SFPC. Vui lòng tải lại trang.";
         return;
       }
       const h = await pbkdf2Hex(pass, adminAccount.salt);
@@ -999,6 +1025,7 @@
       if (isCloudflareBackend) {
         const res = await fetch("/api/auth/recover", {
           method: "POST",
+          credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ code, newPassword: newPass, newPin })
         });
@@ -1033,7 +1060,7 @@
 
     // Topbar controls
     document.getElementById("admin-logout-btn").addEventListener("click", async () => {
-      if (isCloudflareBackend) { try { await fetch("/api/auth/logout", { method: "POST" }); } catch (e) {} window.location.href = "/admin/login"; return; }
+      if (isCloudflareBackend) { try { await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }); } catch (e) {} window.location.href = "/admin/login"; return; }
       sessionUnlocked = false;
       workspaceEl.style.display = "none";
       authScreen.style.display = "flex";
@@ -1940,10 +1967,10 @@
       }
     }
 
-    let isCloudflareBackend = false;
+    let isCloudflareBackend = (window.location.protocol === "https:" || window.location.protocol === "http:") && !window.location.pathname.endsWith("_preview.html");
     async function detectLiveBackend() {
       try {
-        const res = await fetch("/api/auth/status");
+        const res = await fetch("/api/auth/status", { credentials: "same-origin", cache: "no-store" });
         if (res.ok && (res.headers.get("content-type") || "").includes("application/json")) {
           const data = await res.json();
           isCloudflareBackend = true;

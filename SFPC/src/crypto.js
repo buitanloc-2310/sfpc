@@ -59,8 +59,24 @@ export async function decryptAesGcm(ciphertext_b64, iv_b64, secretSeed) {
   return dec.decode(plainBuf);
 }
 
+function toBase64Url(str) {
+  const bytes = enc.encode(str);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(b64u) {
+  let b64 = b64u.replace(/-/g, "+").replace(/_/g, "/");
+  while (b64.length % 4) b64 += "=";
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return dec.decode(bytes);
+}
+
 export async function signSessionToken(payloadObj, secret) {
-  const data = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObj))));
+  const data = toBase64Url(JSON.stringify(payloadObj));
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(data));
   return `${data}.${toHex(sig)}`;
@@ -68,12 +84,14 @@ export async function signSessionToken(payloadObj, secret) {
 
 export async function verifySessionToken(token, secret) {
   if (!token || !token.includes(".")) return null;
-  const [data, sig] = token.split(".");
+  const dot = token.lastIndexOf(".");
+  const data = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const expected = toHex(await crypto.subtle.sign("HMAC", key, enc.encode(data)));
   if (!timingSafeEqual(sig, expected)) return null;
   try {
-    const parsed = JSON.parse(decodeURIComponent(escape(atob(data))));
+    const parsed = JSON.parse(fromBase64Url(data));
     if (!parsed.exp || Date.now() > parsed.exp) return null;
     return parsed;
   } catch {
@@ -83,6 +101,13 @@ export async function verifySessionToken(token, secret) {
 
 export function getCookie(request, name) {
   const raw = request.headers.get("Cookie") || "";
-  const match = raw.match(new RegExp(`(?:^|;\s*)${name}=([^;]+)`));
-  return match ? decodeURIComponent(match[1]) : null;
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    if (k === name) {
+      try { return decodeURIComponent(part.slice(idx + 1).trim()); } catch { return part.slice(idx + 1).trim(); }
+    }
+  }
+  return null;
 }

@@ -11,7 +11,7 @@ export async function requireAdmin(request, env) {
 
 export async function handleAuthStatus(request, env) {
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS admin_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, role TEXT NOT NULL DEFAULT 'chair', department TEXT NOT NULL DEFAULT 'Ban Chủ nhiệm Câu lạc bộ', salt TEXT NOT NULL, password_hash TEXT NOT NULL, pin_hash TEXT NOT NULL, recovery_hashes TEXT NOT NULL DEFAULT '[]', failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run(); } catch {}
   const row = await env.DB.prepare("SELECT COUNT(*) as c FROM admin_users").first();
   const session = await requireAdmin(request, env);
   return Response.json({ initialized: (row?.c || 0) > 0, authenticated: Boolean(session), user: session ? { name: session.name, email: session.email, role: session.role, dept: session.dept } : null });
@@ -36,8 +36,8 @@ export async function handleFirstRunSetup(request, env) {
     "INSERT INTO admin_users (name, email, role, salt, password_hash, pin_hash, recovery_hashes) VALUES (?, ?, 'chair', ?, ?, ?, ?)"
   ).bind(name.trim(), email.trim().toLowerCase(), salt, password_hash, pin_hash, JSON.stringify(recHashes)).run();
 
-  await env.DB.prepare("INSERT INTO audit_logs (actor, action, detail) VALUES (?, ?, ?)")
-    .bind(name.trim(), "Khởi tạo hệ thống", `Tạo Chủ nhiệm tối cao ${email.trim().toLowerCase()}`).run();
+  try { await env.DB.prepare("INSERT INTO audit_logs (actor, action, detail) VALUES (?, ?, ?)")
+    .bind(name.trim(), "Khởi tạo hệ thống", `Tạo Chủ nhiệm tối cao ${email.trim().toLowerCase()}`).run(); } catch {}
 
   return Response.json({ ok: true, recovery_codes: codes });
 }
@@ -63,30 +63,43 @@ export async function handleVerifyPin(request, env) {
 }
 
 export async function handleLogin(request, env) {
-  const { email, password } = await request.json().catch(() => ({}));
-  const user = await env.DB.prepare("SELECT * FROM admin_users WHERE email = ? LIMIT 1")
-    .bind(String(email || "").trim().toLowerCase()).first();
-  if (!user) return Response.json({ error: "Email hoặc mật khẩu chưa đúng." }, { status: 401 });
-
-  const h = await pbkdf2Hash(String(password || ""), user.salt);
-  if (!timingSafeEqual(h, user.password_hash)) {
-    return Response.json({ error: "Email hoặc mật khẩu chưa đúng." }, { status: 401 });
-  }
-
-  const secret = env.SESSION_SECRET || "SFPC-CHANGE-SESSION-SECRET";
-  const token = await signSessionToken(
-    { id: user.id, name: user.name, email: user.email, role: user.role, dept: user.department, exp: Date.now() + 12 * 3600 * 1000 },
-    secret
-  );
-  await env.DB.prepare("INSERT INTO audit_logs (actor, action, detail) VALUES (?, ?, ?)")
-    .bind(user.name, "Đăng nhập thành công", user.email).run();
-
-  return new Response(JSON.stringify({ ok: true, user: { name: user.name, email: user.email, role: user.role, dept: user.department } }), {
-    headers: {
-      "Content-Type": "application/json",
-      "Set-Cookie": `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200`
+  try {
+    const { email, password } = await request.json().catch(() => ({}));
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      return Response.json({ error: "Vui lòng nhập đầy đủ email và mật khẩu." }, { status: 400 });
     }
-  });
+    const user = await env.DB.prepare("SELECT * FROM admin_users WHERE lower(trim(email)) = ? LIMIT 1")
+      .bind(cleanEmail).first();
+    if (!user) return Response.json({ error: "Email hoặc mật khẩu chưa đúng." }, { status: 401 });
+
+    const h = await pbkdf2Hash(String(password), user.salt);
+    if (!timingSafeEqual(h, user.password_hash)) {
+      return Response.json({ error: "Email hoặc mật khẩu chưa đúng." }, { status: 401 });
+    }
+
+    const secret = env.SESSION_SECRET || "SFPC-CHANGE-SESSION-SECRET";
+    const token = await signSessionToken(
+      { id: user.id, name: user.name, email: user.email, role: user.role, dept: user.department, exp: Date.now() + 12 * 3600 * 1000 },
+      secret
+    );
+    try {
+      await env.DB.prepare("INSERT INTO audit_logs (actor, action, detail) VALUES (?, ?, ?)")
+        .bind(user.name, "Đăng nhập thành công", user.email).run();
+    } catch {}
+
+    const isHttps = request.url.startsWith("https://");
+    const cookieStr = `${COOKIE_NAME}=${token}; HttpOnly;${isHttps ? " Secure;" : ""} SameSite=Lax; Path=/; Max-Age=43200`;
+    return new Response(JSON.stringify({ ok: true, user: { name: user.name, email: user.email, role: user.role, dept: user.department } }), {
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        "Set-Cookie": cookieStr
+      }
+    });
+  } catch (err) {
+    return Response.json({ error: "Lỗi máy chủ khi đăng nhập: " + (err?.message || "DB error") }, { status: 500 });
+  }
 }
 
 export async function handleRecover(request, env) {
@@ -107,8 +120,8 @@ export async function handleRecover(request, env) {
   await env.DB.prepare(
     "UPDATE admin_users SET password_hash = ?, pin_hash = ?, recovery_hashes = ?, failed_attempts = 0, locked_until = 0 WHERE id = ?"
   ).bind(newPassHash, newPinHash, JSON.stringify(hashes), admin.id).run();
-  await env.DB.prepare("INSERT INTO audit_logs (actor, action, detail) VALUES (?, ?, ?)")
-    .bind(admin.name, "Khôi phục quyền Chủ nhiệm", "Đặt lại mật khẩu và PIN 6 số bằng mã dự phòng").run();
+  try { await env.DB.prepare("INSERT INTO audit_logs (actor, action, detail) VALUES (?, ?, ?)")
+    .bind(admin.name, "Khôi phục quyền Chủ nhiệm", "Đặt lại mật khẩu và PIN 6 số bằng mã dự phòng").run(); } catch {}
   return Response.json({ ok: true });
 }
 
@@ -116,7 +129,7 @@ export async function handleLogout() {
   return new Response(JSON.stringify({ ok: true }), {
     headers: {
       "Content-Type": "application/json",
-      "Set-Cookie": `${COOKIE_NAME}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`
+      "Set-Cookie": `${COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`
     }
   });
 }
