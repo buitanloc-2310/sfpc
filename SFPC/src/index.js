@@ -66,8 +66,35 @@ export default {
       return handleAdminApi(request, env, admin, pathname);
     }
 
-    // 4. Private Admin Route (/admin/login and /admin — Strictly NOINDEX, NO-STORE, Never Publicly Listed)
-    if (pathname === "/admin" || pathname === "/admin/" || pathname === "/admin/login" || pathname === "/admin/index.html") {
+    // 4. Private Admin Route — Unauthenticated /admin auto-redirects 302 to /admin/login (PIN 6-digit -> Login)
+    if (pathname === "/admin" || pathname === "/admin/" || pathname === "/admin/index.html") {
+      const session = await requireAdmin(request, env);
+      if (!session) {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            "Location": "/admin/login",
+            "X-Robots-Tag": "noindex, nofollow, noarchive",
+            "Cache-Control": "no-store"
+          }
+        });
+      }
+      const adminUrl = new URL("/admin/index.html", url.origin);
+      const assetRes = await env.ASSETS.fetch(new Request(adminUrl, request));
+      const h = new Headers(assetRes.headers);
+      h.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      h.set("Cache-Control", "no-store, no-cache, must-revalidate");
+      return new Response(assetRes.body, { status: assetRes.status, headers: h });
+    }
+
+    if (pathname === "/admin/login" || pathname === "/admin/login/") {
+      const session = await requireAdmin(request, env);
+      if (session) {
+        return new Response(null, {
+          status: 302,
+          headers: { "Location": "/admin", "Cache-Control": "no-store" }
+        });
+      }
       const adminUrl = new URL("/admin/index.html", url.origin);
       const assetRes = await env.ASSETS.fetch(new Request(adminUrl, request));
       const h = new Headers(assetRes.headers);

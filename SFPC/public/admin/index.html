@@ -974,18 +974,7 @@
           fb.textContent = d.error || "Email hoặc mật khẩu chưa đúng.";
           return;
         }
-        sessionUnlocked = true;
-        adminAccount = d.user || { name: email };
-        authScreen.style.display = "none";
-        workspaceEl.style.display = "grid";
-        try {
-          const tRes = await fetch("/api/admin/team");
-          if (tRes.ok) {
-            const td = await tRes.json();
-            if (Array.isArray(td.members)) orgMembers = td.members;
-          }
-        } catch (e) {}
-        renderActiveTab();
+        window.location.href = "/admin";
         return;
       }
       const h = await pbkdf2Hex(pass, adminAccount.salt);
@@ -1027,7 +1016,7 @@
 
     // Topbar controls
     document.getElementById("admin-logout-btn").addEventListener("click", async () => {
-      if (isCloudflareBackend) { try { await fetch("/api/auth/logout", { method: "POST" }); } catch (e) {} }
+      if (isCloudflareBackend) { try { await fetch("/api/auth/logout", { method: "POST" }); } catch (e) {} window.location.href = "/admin/login"; return; }
       sessionUnlocked = false;
       workspaceEl.style.display = "none";
       authScreen.style.display = "flex";
@@ -1956,7 +1945,7 @@
             renderActiveTab();
             return;
           }
-          showAuthStep(data.initialized ? "pin" : "setup");
+          showAuthStep("pin");
           return;
         }
       } catch (e) {}
