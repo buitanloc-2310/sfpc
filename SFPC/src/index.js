@@ -63,7 +63,21 @@ export default {
       return handleAdminApi(request, env, admin, pathname);
     }
 
-    // 4. Private Admin Route — Unauthenticated /admin auto-redirects 302 to /admin/login (PIN 6-digit -> Login)
+    async function serveAdminHtml() {
+      let target = new URL("/admin/index.html", url.origin).toString();
+      let res = await env.ASSETS.fetch(new Request(target, { method: "GET" }));
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("Location");
+        if (loc) res = await env.ASSETS.fetch(new Request(new URL(loc, url.origin).toString(), { method: "GET" }));
+      }
+      const h = new Headers(res.headers);
+      h.set("Content-Type", "text/html; charset=UTF-8");
+      h.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      h.set("Cache-Control", "no-store, no-cache, must-revalidate");
+      return new Response(res.body, { status: res.status >= 300 && res.status < 400 ? 200 : res.status, headers: h });
+    }
+
+    // 4. Private Admin Route — NEVER affected by 503 maintenance; zero redirect loops
     if (pathname === "/admin" || pathname === "/admin/" || pathname === "/admin/index.html") {
       const session = await requireAdmin(request, env);
       if (!session) {
@@ -76,12 +90,7 @@ export default {
           }
         });
       }
-      const adminUrl = new URL("/admin/index.html", url.origin);
-      const assetRes = await env.ASSETS.fetch(new Request(adminUrl, request));
-      const h = new Headers(assetRes.headers);
-      h.set("X-Robots-Tag", "noindex, nofollow, noarchive");
-      h.set("Cache-Control", "no-store, no-cache, must-revalidate");
-      return new Response(assetRes.body, { status: assetRes.status, headers: h });
+      return serveAdminHtml();
     }
 
     if (pathname === "/admin/login" || pathname === "/admin/login/") {
@@ -92,12 +101,11 @@ export default {
           headers: { "Location": "/admin", "Cache-Control": "no-store" }
         });
       }
-      const adminUrl = new URL("/admin/index.html", url.origin);
-      const assetRes = await env.ASSETS.fetch(new Request(adminUrl, request));
-      const h = new Headers(assetRes.headers);
-      h.set("X-Robots-Tag", "noindex, nofollow, noarchive");
-      h.set("Cache-Control", "no-store, no-cache, must-revalidate");
-      return new Response(assetRes.body, { status: assetRes.status, headers: h });
+      return serveAdminHtml();
+    }
+
+    if (pathname.startsWith("/admin/")) {
+      return new Response(null, { status: 302, headers: { "Location": "/admin", "Cache-Control": "no-store" } });
     }
 
     // 4b. Dedicated Branded Error & Maintenance Preview Routes
@@ -124,8 +132,8 @@ export default {
       return new Response(renderMaintenancePage(msg, eta), { status: 200, headers: { "Content-Type": "text/html; charset=UTF-8", "Cache-Control": "no-store" } });
     }
 
-    // 5. Maintenance Mode Check for Public Website (instant D1 sfpc_site_settings toggle, never blocks /admin or /assets)
-    if (env.DB && !pathname.startsWith("/assets/") && pathname !== "/robots.txt" && pathname !== "/favicon.ico") {
+    // 5. Maintenance Mode Check for Public Website (STRICTLY excludes /admin, /api, /assets)
+    if (env.DB && !pathname.startsWith("/admin") && !pathname.startsWith("/api/") && !pathname.startsWith("/assets/") && pathname !== "/robots.txt" && pathname !== "/favicon.ico") {
       try {
         const rows = await env.DB.prepare("SELECT key, value FROM sfpc_site_settings WHERE key IN ('maintenance', 'maintenance_msg', 'maintenance_eta')").all();
         const map = Object.fromEntries((rows.results || []).map(r => [r.key, r.value]));
@@ -142,8 +150,9 @@ export default {
       } catch {}
     }
 
-    // 6. Serve Static Assets from public/ + Branded 404 Page for unknown URLs
-    const assetRes = await env.ASSETS.fetch(request);
+    // 6. Serve Static Assets from public/ (resolve "/" -> "/index.html" because html_handling is "none")
+    const assetTarget = pathname === "/" ? new Request(new URL("/index.html", url.origin).toString(), request) : request;
+    const assetRes = await env.ASSETS.fetch(assetTarget);
     if (assetRes.status === 404 && !pathname.startsWith("/assets/")) {
       return new Response(render404Page(pathname), {
         status: 404,
