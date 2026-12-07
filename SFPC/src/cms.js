@@ -55,20 +55,44 @@ export async function handleAdminApi(request, env, admin, pathname) {
     await env.DB.prepare(
       "INSERT INTO cms_items (page_slug, display_mode, title, resource_url, citation, body, status, author_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     ).bind(b.page_slug || "library", b.display_mode || "link", b.title || "", b.resource_url || "", b.citation || "", b.body || "", status, admin.email).run();
-    await env.DB.prepare("INSERT INTO audit_logs (actor, action, detail) VALUES (?, ?, ?)")
-      .bind(admin.name, "Lưu CMS", `${b.title} [${b.display_mode}]`).run();
+    try { await env.DB.prepare("INSERT INTO audit_logs (actor, action, detail) VALUES (?, ?, ?)")
+      .bind(admin.name, "Lưu CMS", `${b.title} [${b.display_mode}]`).run(); } catch {}
     return Response.json({ ok: true, status });
   }
 
-  if (pathname === "/api/admin/maintenance" && request.method === "POST") {
-    const { enabled, message } = await request.json().catch(() => ({}));
-    await env.DB.prepare("INSERT OR REPLACE INTO site_settings (key, value) VALUES ('maintenance', ?)").bind(enabled ? "true" : "false").run();
-    if (message) {
-      await env.DB.prepare("INSERT OR REPLACE INTO site_settings (key, value) VALUES ('maintenance_msg', ?)").bind(String(message)).run();
+  if (pathname === "/api/admin/maintenance" && request.method === "GET") {
+    try {
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS sfpc_site_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+      const rows = await env.DB.prepare("SELECT key, value FROM sfpc_site_settings WHERE key IN ('maintenance', 'maintenance_msg', 'maintenance_eta')").all();
+      const map = Object.fromEntries((rows.results || []).map(r => [r.key, r.value]));
+      return Response.json({
+        maintenance: map.maintenance === "true",
+        message: map.maintenance_msg || "Cổng thông tin SFPC đang bảo trì nâng cấp định kỳ nhằm cải thiện tốc độ và bảo mật dữ liệu.",
+        eta: map.maintenance_eta || ""
+      });
+    } catch (err) {
+      return Response.json({ maintenance: false, message: "", eta: "", error: err?.message });
     }
-    await env.DB.prepare("INSERT INTO audit_logs (actor, action, detail) VALUES (?, ?, ?)")
-      .bind(admin.name, "Chế độ Bảo trì", enabled ? "Bật bảo trì" : "Mở lại website").run();
-    return Response.json({ ok: true, maintenance: Boolean(enabled) });
+  }
+
+  if (pathname === "/api/admin/maintenance" && request.method === "POST") {
+    try {
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS sfpc_site_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+      const body = await request.json().catch(() => ({}));
+      const enabled = Boolean(body.enabled);
+      const message = String(body.message || "").trim() || "Cổng thông tin SFPC đang bảo trì nâng cấp định kỳ nhằm cải thiện tốc độ và bảo mật dữ liệu.";
+      const eta = String(body.eta || "").trim();
+      await env.DB.prepare("INSERT OR REPLACE INTO sfpc_site_settings (key, value, updated_at) VALUES ('maintenance', ?, datetime('now'))").bind(enabled ? "true" : "false").run();
+      await env.DB.prepare("INSERT OR REPLACE INTO sfpc_site_settings (key, value, updated_at) VALUES ('maintenance_msg', ?, datetime('now'))").bind(message).run();
+      await env.DB.prepare("INSERT OR REPLACE INTO sfpc_site_settings (key, value, updated_at) VALUES ('maintenance_eta', ?, datetime('now'))").bind(eta).run();
+      try {
+        await env.DB.prepare("INSERT INTO audit_logs (actor, action, detail) VALUES (?, ?, ?)")
+          .bind(admin.name, "Chế độ Bảo trì", enabled ? "Bật bảo trì đóng website" : "Mở lại website công khai").run();
+      } catch {}
+      return Response.json({ ok: true, maintenance: enabled, message, eta });
+    } catch (err) {
+      return Response.json({ error: "Không thể lưu trạng thái bảo trì: " + (err?.message || "DB error") }, { status: 500 });
+    }
   }
 
   if (pathname === "/api/admin/backup" && request.method === "GET") {
@@ -79,8 +103,8 @@ export async function handleAdminApi(request, env, admin, pathname) {
       env.DB.prepare("SELECT * FROM owl_rules").all(),
       env.DB.prepare("SELECT * FROM site_settings").all()
     ]);
-    await env.DB.prepare("INSERT INTO audit_logs (actor, action, detail) VALUES (?, ?, ?)")
-      .bind(admin.name, "Sao lưu hệ thống", "Xuất gói JSON (không gồm nội dung thư ẩn danh)").run();
+    try { await env.DB.prepare("INSERT INTO audit_logs (actor, action, detail) VALUES (?, ?, ?)")
+      .bind(admin.name, "Sao lưu hệ thống", "Xuất gói JSON (không gồm nội dung thư ẩn danh)").run(); } catch {}
     return Response.json({ exported_at: new Date().toISOString(), cms: cms.results, crm: crm.results, tasks: tasks.results, owl_rules: rules.results, settings: settings.results });
   }
 

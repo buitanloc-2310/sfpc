@@ -1916,11 +1916,26 @@
               </div>
               <div class="form-group">
                 <label>Thông điệp hiển thị khi bảo trì</label>
-                <textarea id="maint-msg" rows="3">${siteConfig.maintenanceMsg}</textarea>
+                <textarea id="maint-msg" rows="3">${siteConfig.maintenanceMsg || ""}</textarea>
+              </div>
+              <div class="form-group">
+                <label>Thời gian dự kiến mở lại (tùy chọn)</label>
+                <input type="text" id="maint-eta" placeholder="Ví dụ: 20:00 hôm nay hoặc 08:00 ngày mai" value="${siteConfig.maintenanceEta || ""}">
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:8px;">
                 <button type="button" class="${siteConfig.maintenance ? 'btn-emerald' : 'btn-danger'}" id="toggle-maint-btn">${siteConfig.maintenance ? "Mở lại Website ngay" : "Bật Chế độ Bảo trì Đóng Web"}</button>
+                <button type="button" class="btn-outline" id="save-maint-msg-btn">Lưu thông điệp</button>
                 <button type="button" class="btn-outline" id="backup-json-btn">Sao lưu toàn bộ JSON 1 chạm</button>
+              </div>
+              <div id="maint-feedback" class="alert-box"></div>
+              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+                <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:8px;">Xem trước các trang Lỗi &amp; Bảo trì SFPC:</div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  <a href="/maintenance-preview" target="_blank" class="btn-outline" style="padding:6px 10px;font-size:0.76rem;">Trang Bảo trì (503)</a>
+                  <a href="/404" target="_blank" class="btn-outline" style="padding:6px 10px;font-size:0.76rem;">Trang 404</a>
+                  <a href="/403" target="_blank" class="btn-outline" style="padding:6px 10px;font-size:0.76rem;">Trang 403</a>
+                  <a href="/500" target="_blank" class="btn-outline" style="padding:6px 10px;font-size:0.76rem;">Trang 500</a>
+                </div>
               </div>
             </div>
 
@@ -1938,13 +1953,47 @@
             </div>
           </div>
         `;
-        document.getElementById("toggle-maint-btn").addEventListener("click", () => {
-          siteConfig.maintenance = !siteConfig.maintenance;
-          siteConfig.maintenanceMsg = document.getElementById("maint-msg").value.trim() || siteConfig.maintenanceMsg;
+        async function syncMaintenanceToCloudflare(nextEnabled) {
+          const msg = document.getElementById("maint-msg").value.trim() || siteConfig.maintenanceMsg;
+          const eta = document.getElementById("maint-eta").value.trim();
+          const fb = document.getElementById("maint-feedback");
+          const btn = document.getElementById("toggle-maint-btn");
+          if (isCloudflareBackend) {
+            if (btn) btn.disabled = true;
+            try {
+              const res = await fetch("/api/admin/maintenance", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ enabled: nextEnabled, message: msg, eta })
+              });
+              const d = await res.json().catch(() => ({}));
+              if (!res.ok) {
+                if (fb) { fb.className = "alert-box show error"; fb.textContent = d.error || "Không thể đồng bộ trạng thái bảo trì lên Cloudflare."; }
+                if (btn) btn.disabled = false;
+                return false;
+              }
+            } catch (err) {
+              if (fb) { fb.className = "alert-box show error"; fb.textContent = "Lỗi kết nối máy chủ Cloudflare."; }
+              if (btn) btn.disabled = false;
+              return false;
+            }
+          }
+          siteConfig.maintenance = nextEnabled;
+          siteConfig.maintenanceMsg = msg;
+          siteConfig.maintenanceEta = eta;
           saveStore("sfpc_admin_site_cfg", siteConfig);
-          addAudit("Chế độ Bảo trì Website", siteConfig.maintenance ? "Đóng website để bảo trì" : "Mở lại website công khai");
+          addAudit("Chế độ Bảo trì Website", nextEnabled ? "Đóng website để bảo trì" : "Mở lại website công khai");
           renderActiveTab();
-        });
+          const fbAfter = document.getElementById("maint-feedback");
+          if (fbAfter) {
+            fbAfter.className = "alert-box show success";
+            fbAfter.textContent = nextEnabled ? "Đã ĐÓNG website sang trang Bảo trì 503 thành công!" : "Đã MỞ LẠI website công khai thành công!";
+          }
+          return true;
+        }
+        document.getElementById("toggle-maint-btn").addEventListener("click", () => syncMaintenanceToCloudflare(!siteConfig.maintenance));
+        document.getElementById("save-maint-msg-btn").addEventListener("click", () => syncMaintenanceToCloudflare(siteConfig.maintenance));
         document.getElementById("legal-edit-form").addEventListener("submit", e => {
           e.preventDefault();
           siteConfig.termsVersion = document.getElementById("leg-tv").value.trim();
@@ -1980,10 +2029,20 @@
             authScreen.style.display = "none";
             workspaceEl.style.display = "grid";
             try {
-              const tRes = await fetch("/api/admin/team");
+              const [tRes, mRes] = await Promise.all([
+                fetch("/api/admin/team", { credentials: "same-origin", cache: "no-store" }),
+                fetch("/api/admin/maintenance", { credentials: "same-origin", cache: "no-store" })
+              ]);
               if (tRes.ok) {
                 const td = await tRes.json();
                 if (Array.isArray(td.members)) orgMembers = td.members;
+              }
+              if (mRes.ok) {
+                const md = await mRes.json();
+                siteConfig.maintenance = Boolean(md.maintenance);
+                if (md.message) siteConfig.maintenanceMsg = md.message;
+                siteConfig.maintenanceEta = md.eta || "";
+                saveStore("sfpc_admin_site_cfg", siteConfig);
               }
             } catch (e) {}
             renderActiveTab();
