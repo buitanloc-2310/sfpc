@@ -685,7 +685,7 @@
       </button>
       <button type="button" class="sb-btn" data-tab="workspace">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-        Bàn làm việc 08 Ban
+        Bàn làm việc 8 Ban
       </button>
       <button type="button" class="sb-btn" data-tab="inbox">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
@@ -717,10 +717,15 @@
         Email HTML 100%
       </button>
 
+      <button type="button" class="sb-btn" data-tab="storage">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg>
+        Kho Ảnh R2 &amp; Dung lượng
+      </button>
+
       <div class="sb-group">Hệ thống &amp; Pháp lý</div>
       <button type="button" class="sb-btn" data-tab="org">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="9" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-5h14v5"/></svg>
-        Cơ cấu 08 Ban &amp; Nhân sự
+        Cơ cấu 8 Ban &amp; Nhân sự
       </button>
       <button type="button" class="sb-btn" data-tab="legal">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
@@ -1152,70 +1157,185 @@
       a.click();
     }
 
+    let liveStorageInfo = { r2: { bytes: 0, limitBytes: 10737418240, count: 0, objects: [] }, d1: { bytes: 0, limitBytes: 5368709120 } };
+    let liveNewsletterSubs = [];
+    let liveFormsList = [];
+    let liveFormResponses = [];
+    let liveAdminUsers = [];
+    let liveInboxThreads = [];
+    let liveRecruitment = { isOpen: true, headline: "Đợt tuyển Thành viên 8 Ban & Cộng tác viên SFPC 2026", deadline: "30/12/2026" };
+
+    function fmtBytes(bytes) {
+      const b = Number(bytes || 0);
+      if (b < 1024) return b + " B";
+      if (b < 1048576) return (b / 1024).toFixed(1) + " KB";
+      if (b < 1073741824) return (b / 1048576).toFixed(2) + " MB";
+      return (b / 1073741824).toFixed(3) + " GB";
+    }
+
+    async function syncAllFromCloudflare() {
+      if (!isCloudflareBackend) return;
+      const opts = { credentials: "same-origin", cache: "no-store" };
+      try {
+        const [postsR, tasksR, owlR, formsR, crmR, inboxR, nlR, teamR, maintR, legalR, storR, usersR, auditR] = await Promise.all([
+          fetch("/api/admin/posts", opts),
+          fetch("/api/admin/tasks", opts),
+          fetch("/api/admin/owl", opts),
+          fetch("/api/admin/forms", opts),
+          fetch("/api/admin/crm", opts),
+          fetch("/api/admin/inbox", opts),
+          fetch("/api/admin/newsletter", opts),
+          fetch("/api/admin/team", opts),
+          fetch("/api/admin/maintenance", opts),
+          fetch("/api/admin/legal", opts),
+          fetch("/api/admin/storage", opts),
+          fetch("/api/admin/users", opts),
+          fetch("/api/admin/audit", opts)
+        ]);
+        if (postsR.ok) {
+          const d = await postsR.json();
+          if (Array.isArray(d.posts)) { cmsItems = d.posts; saveStore("sfpc_admin_cms", cmsItems); }
+        }
+        if (tasksR.ok) {
+          const d = await tasksR.json();
+          if (Array.isArray(d.tasks)) {
+            tasksList = d.tasks.map(t => ({ id: t.id, title: t.title, dept: t.department, owner: t.assignee, due: t.due_date, draftLink: t.draft_url, stage: t.status }));
+            saveStore("sfpc_admin_tasks", tasksList);
+          }
+        }
+        if (owlR.ok) {
+          const d = await owlR.json();
+          if (d.config) { owlConfig = d.config; saveStore("sfpc_admin_owl_cfg", owlConfig); }
+          if (Array.isArray(d.rules)) {
+            owlRules = d.rules.map(r => ({ id: r.id, kw: r.keyword, title: r.title, text: r.explanation, tip: r.tip }));
+            saveStore("sfpc_admin_owl_rules", owlRules);
+          }
+        }
+        if (formsR.ok) {
+          const d = await formsR.json();
+          if (Array.isArray(d.forms)) liveFormsList = d.forms;
+          if (Array.isArray(d.responses)) liveFormResponses = d.responses;
+        }
+        if (crmR.ok) {
+          const d = await crmR.json();
+          if (Array.isArray(d.items)) {
+            crmList = d.items.map(c => ({ id: c.id, ref: c.ref_code, type: c.kind === "contact" ? "Đề xuất Đối tác" : "Ứng tuyển", name: c.name, email: c.email, org: c.org, dept: c.department, note: c.note, status: c.status, time: c.created_at }));
+            saveStore("sfpc_admin_crm", crmList);
+          }
+          if (d.recruitment) liveRecruitment = d.recruitment;
+        }
+        if (inboxR.ok) {
+          const d = await inboxR.json();
+          if (Array.isArray(d.threads)) liveInboxThreads = d.threads;
+        }
+        if (nlR.ok) {
+          const d = await nlR.json();
+          if (Array.isArray(d.subscribers)) liveNewsletterSubs = d.subscribers;
+          if (Array.isArray(d.logs)) { emailLogs = d.logs; saveStore("sfpc_admin_email_logs", emailLogs); }
+        }
+        if (teamR.ok) {
+          const d = await teamR.json();
+          if (Array.isArray(d.members)) { orgMembers = d.members; saveStore("sfpc_admin_org", orgMembers); }
+        }
+        if (maintR.ok) {
+          const d = await maintR.json();
+          siteConfig.maintenance = Boolean(d.maintenance);
+          if (d.message) siteConfig.maintenanceMsg = d.message;
+          siteConfig.maintenanceEta = d.eta || "";
+          saveStore("sfpc_admin_site_cfg", siteConfig);
+        }
+        if (legalR.ok) {
+          const d = await legalR.json();
+          if (d.legal) {
+            Object.assign(siteConfig, d.legal);
+            saveStore("sfpc_admin_site_cfg", siteConfig);
+          }
+        }
+        if (storR.ok) liveStorageInfo = await storR.json();
+        if (usersR.ok) {
+          const d = await usersR.json();
+          if (Array.isArray(d.users)) liveAdminUsers = d.users;
+        }
+        if (auditR.ok) {
+          const d = await auditR.json();
+          if (Array.isArray(d.logs)) {
+            auditLogs = d.logs.map(l => ({ time: l.created_at, actor: l.actor, action: l.action, detail: l.detail }));
+            saveStore("sfpc_admin_audit", auditLogs);
+          }
+        }
+      } catch (e) {}
+      renderActiveTab();
+    }
+
     function renderActiveTab() {
       document.querySelectorAll(".sb-btn[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === activeTab));
       const titles = {
         overview: "Tổng quan Điều hành SFPC",
-        workspace: "Bàn làm việc & Nghiệp vụ 08 Ban",
-        inbox: "Hộp thư Tâm lý Ẩn danh & Chuyển tuyến 111",
-        cms: "CMS 14 Trang & Nhúng Link / Embed Đa năng",
+        workspace: "Bàn làm việc & Nghiệp vụ 8 Ban",
+        inbox: "Hộp thư Tâm lý Ẩn danh & Chuyển tuyến 111/117",
+        cms: "Super CMS & Nhúng Link / Embed Đa năng",
         owl: "Trung tâm Điều khiển Cú Tri Thức AI & Chuột",
-        surveys: "Studio Khảo sát Ẩn danh & Danh bạ Hỗ trợ 111",
-        crm: "Quản lý Tuyển chọn, Sự kiện & Đối tác",
-        email: "Trình biên tập & Gửi Email HTML 100%",
-        org: "Cơ cấu 08 Ban, 02 Hội đồng & Nhân sự",
-        legal: "Pháp lý (ĐKSD/CSBM), Bảo trì & Nhật ký"
+        surveys: "Form Builder, Khảo sát & Danh bạ 111/117",
+        crm: "Quản lý Tuyển nhân sự, Sự kiện & Đối tác",
+        email: "Email HTML 100% & Bản tin Tự động",
+        storage: "Kho Ảnh Cloudflare R2 & Đo Dung lượng GB",
+        org: "Cơ cấu 8 Ban, 2 Hội đồng & Nhân sự",
+        legal: "Pháp lý (ĐKSD/CSBM), Bảo trì & Tài khoản"
       };
       document.getElementById("topbar-tab-title").textContent = titles[activeTab] || "Quản trị SFPC";
 
-      const anonTickets = loadStore("sfpc_anon_tickets", {});
-      const ticketCount = Object.keys(anonTickets).length;
+      const localTickets = loadStore("sfpc_anon_tickets", {});
+      const ticketCount = isCloudflareBackend ? liveInboxThreads.length : Object.keys(localTickets).length;
       document.getElementById("sb-inbox-count").textContent = ticketCount;
 
       const body = document.getElementById("admin-tab-body");
 
       if (activeTab === "overview") {
+        const r2Pct = Math.min(100, ((liveStorageInfo.r2?.bytes || 0) / (liveStorageInfo.r2?.limitBytes || 10737418240)) * 100).toFixed(2);
+        const d1Pct = Math.min(100, ((liveStorageInfo.d1?.bytes || 0) / (liveStorageInfo.d1?.limitBytes || 5368709120)) * 100).toFixed(2);
         body.innerHTML = `
           <div class="kpi-grid">
             <div class="kpi-card">
-              <div class="kpi-label">Hộp thư Ẩn danh</div>
+              <div class="kpi-label">Hộp thư Ẩn danh (AES-256)</div>
               <div class="kpi-value">${ticketCount}</div>
-              <div class="kpi-sub">Đọc đồng bộ từ cổng công khai</div>
+              <div class="kpi-sub">Đồng bộ trực tiếp Cloudflare D1</div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-label">Bài viết / Khối nhúng CMS</div>
+              <div class="kpi-label">Bài viết Super CMS</div>
               <div class="kpi-value">${cmsItems.length}</div>
-              <div class="kpi-sub">Hỗ trợ Dạng Link &amp; Dạng Nhúng</div>
+              <div class="kpi-sub">Tin tức, Nghiên cứu &amp; Nhúng</div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-label">Đầu việc 08 Ban</div>
-              <div class="kpi-value">${tasksList.length}</div>
-              <div class="kpi-sub">Trạng thái: ${burnoutGuard.status === "rest" ? "Đang giảm tải ôn thi" : "Sẵn sàng trực ban"}</div>
+              <div class="kpi-label">Đăng ký Bản tin HTML</div>
+              <div class="kpi-value">${liveNewsletterSubs.length}</div>
+              <div class="kpi-sub">Gửi tự động từ sfpc@skyfirst.io.vn</div>
             </div>
             <div class="kpi-card">
               <div class="kpi-label">Trạng thái Website</div>
-              <div class="kpi-value" style="font-size:1.35rem;padding-top:6px;">${siteConfig.maintenance ? "Đang Bảo trì" : "Đang Mở"}</div>
-              <div class="kpi-sub">ĐKSD ${siteConfig.termsVersion} &bull; CSBM ${siteConfig.privacyVersion}</div>
+              <div class="kpi-value" style="font-size:1.35rem;padding-top:6px;">${siteConfig.maintenance ? "Đang Bảo trì (503)" : "Đang Mở"}</div>
+              <div class="kpi-sub">R2: ${fmtBytes(liveStorageInfo.r2?.bytes)} / 10 GB (${r2Pct}%)</div>
             </div>
           </div>
 
           <div class="grid-2">
             <div class="panel">
-              <div class="panel-head"><h3>Nhật ký hoạt động gần đây</h3></div>
-              ${auditLogs.length ? `<table class="data-table"><thead><tr><th>Thời gian</th><th>Thao tác</th><th>Chi tiết</th></tr></thead><tbody>${auditLogs.slice(0, 6).map(l => `<tr><td>${l.time}</td><td><strong>${l.action}</strong></td><td>${l.detail}</td></tr>`).join("")}</tbody></table>` : `<p style="font-size:0.86rem;color:var(--text-muted);">Chưa có thao tác phát sinh trong phiên này.</p>`}
+              <div class="panel-head"><h3>Dung lượng Lưu trữ Toàn Website (R2 &amp; D1)</h3><button type="button" class="btn-outline" id="ov-open-storage" style="padding:5px 10px;font-size:0.78rem;">Quản lý Kho Ảnh R2</button></div>
+              <div style="margin-bottom:14px;">
+                <div style="display:flex;justify-content:space-between;font-size:0.84rem;margin-bottom:4px;"><strong>Cloudflare R2 (Kho ảnh <code>wed</code>)</strong><span>${fmtBytes(liveStorageInfo.r2?.bytes)} / 10 GB (${liveStorageInfo.r2?.count || 0} tệp)</span></div>
+                <div style="height:10px;background:var(--bg-soft);border-radius:999px;overflow:hidden;"><div style="height:100%;width:${Math.max(2, Number(r2Pct))}%;background:var(--emerald);"></div></div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:0.84rem;margin-bottom:4px;"><strong>Cloudflare D1 (CSDL <code>scrd-files</code>)</strong><span>${fmtBytes(liveStorageInfo.d1?.bytes)} / 5 GB</span></div>
+                <div style="height:10px;background:var(--bg-soft);border-radius:999px;overflow:hidden;"><div style="height:100%;width:${Math.max(2, Number(d1Pct))}%;background:var(--primary);"></div></div>
+              </div>
             </div>
             <div class="panel">
-              <div class="panel-head"><h3>Liên kết Hệ sinh thái &amp; Nghiệp vụ</h3></div>
-              <p style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:12px;">SFPC trực thuộc <strong>Hệ sinh thái Sky First</strong>, vận hành đồng bộ với 4 cổng chính thức:</p>
-              <div style="display:grid;gap:8px;">
-                <a class="btn-outline" href="https://nghiepvu.skyfirst.io.vn" target="_blank" rel="noopener noreferrer">Trung tâm Nghiệp vụ Số Sky First (nghiepvu.skyfirst.io.vn)</a>
-                <a class="btn-outline" href="https://sfec.skyfirst.io.vn" target="_blank" rel="noopener noreferrer">SFEC – CLB Giáo dục Sky First (sfec.skyfirst.io.vn)</a>
-                <a class="btn-outline" href="https://xanh.skyfirst.io.vn" target="_blank" rel="noopener noreferrer">Cộng Đồng Xanh Sky First (xanh.skyfirst.io.vn)</a>
-                <a class="btn-outline" href="https://skyfirst.io.vn" target="_blank" rel="noopener noreferrer">Cổng Hệ sinh thái Sky First (skyfirst.io.vn)</a>
-              </div>
+              <div class="panel-head"><h3>Nhật ký hoạt động gần đây</h3></div>
+              ${auditLogs.length ? `<table class="data-table"><thead><tr><th>Thời gian</th><th>Thao tác</th><th>Chi tiết</th></tr></thead><tbody>${auditLogs.slice(0, 6).map(l => `<tr><td>${l.time}</td><td><strong>${l.action}</strong></td><td>${l.detail}</td></tr>`).join("")}</tbody></table>` : `<p style="font-size:0.86rem;color:var(--text-muted);">Chưa có thao tác phát sinh.</p>`}
             </div>
           </div>
         `;
+        document.getElementById("ov-open-storage").addEventListener("click", () => { activeTab = "storage"; renderActiveTab(); });
       } else if (activeTab === "workspace") {
         const completedCount = tasksList.filter(t => t.stage === "Hoàn thành").length;
         const wsFilter = window._wsDeptFilter || "all";
@@ -1244,586 +1364,629 @@
 
           <div class="grid-2">
             <div class="panel">
-              <div class="panel-head"><h3>Giao / Nhận Đầu việc &amp; Nộp Bản nháp (08 Ban)</h3></div>
-              <form id="task-create-form">
-                <div class="form-group">
-                  <label>Tên đầu việc nghiệp vụ</label>
-                  <input type="text" id="task-title" required placeholder="Ví dụ: Biên soạn chuyên đề An toàn số / Trực hộp thư thứ 5">
+              <div class="panel-head"><h3>Giao / Nhận Đầu việc &amp; Nộp Bản nháp (8 Ban)</h3></div>
+              <form id="ws-task-form">
+                <div class="form-group"><label>Tên đầu việc / bài viết</label><input type="text" id="ws-title" required placeholder="VD: Soạn chuyên đề Ranh giới số..."></div>
+                <div class="form-row">
+                  <div class="form-group"><label>Ban chuyên môn</label><select id="ws-dept">${DEPARTMENTS_8.map(d => `<option value="${d}">${d}</option>`).join("")}</select></div>
+                  <div class="form-group"><label>Phụ trách</label><input type="text" id="ws-owner" required placeholder="Tên thành viên"></div>
                 </div>
                 <div class="form-row">
-                  <div class="form-group">
-                    <label>Ban chuyên môn phụ trách</label>
-                    <select id="task-dept">${DEPARTMENTS_8.map(d => `<option value="${d}">${d}</option>`).join("")}</select>
-                  </div>
-                  <div class="form-group">
-                    <label>Hạn chót (Deadline)</label>
-                    <input type="date" id="task-deadline">
-                  </div>
+                  <div class="form-group"><label>Hạn chót (Deadline)</label><input type="date" id="ws-due"></div>
+                  <div class="form-group"><label>Link Google Docs / Tài liệu nháp</label><input type="url" id="ws-draft-link" placeholder="https://docs.google.com/..."></div>
                 </div>
-                <div class="form-row">
-                  <div class="form-group">
-                    <label>Link bản nháp / Tài liệu nộp duyệt</label>
-                    <input type="url" id="task-link" placeholder="https://docs.google.com/... hoặc link tài liệu">
-                  </div>
-                  <div class="form-group">
-                    <label>Trạng thái quy trình</label>
-                    <select id="task-stage">
-                      <option value="Đang thực hiện">Đang thực hiện</option>
-                      <option value="Chờ Hội đồng Kiểm định">Chờ Hội đồng Kiểm định</option>
-                      <option value="Cần chỉnh sửa">Cần chỉnh sửa</option>
-                      <option value="Hoàn thành">Hoàn thành</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="form-group">
-                  <label>Ghi chú trao đổi với Trưởng ban / Hội đồng Kiểm định</label>
-                  <input type="text" id="task-note" placeholder="Ghi chú ngắn về tiến độ hoặc điểm cần phản biện">
-                </div>
-                <button type="submit" class="btn-primary">Lưu &amp; Nộp vào Bàn làm việc</button>
+                <button type="submit" class="btn-primary">Lưu đầu việc lên D1</button>
               </form>
             </div>
-
             <div class="panel">
-              <div class="panel-head"><h3>Kho Quy trình Chuẩn (SOP) &amp; Lịch Sinh hoạt CLB</h3></div>
-              <ul style="margin-left:18px;font-size:0.84rem;color:var(--text-secondary);display:grid;gap:8px;margin-bottom:14px;">
-                <li><strong>SOP-01:</strong> Quy trình Phản biện chéo &amp; Kiểm định Đạo đức Học thuật trước xuất bản.</li>
-                <li><strong>SOP-02:</strong> Phiếu Đồng thuận Có hiểu biết (Informed Consent) cho khảo sát dưới 18 tuổi.</li>
-                <li><strong>SOP-03:</strong> Kịch bản Chuyển tuyến Khẩn cấp <strong>111</strong> (Trẻ em) / <strong>117</strong> (Người lớn) / <strong>115</strong>.</li>
-                <li><strong>SOP-04:</strong> Chuẩn Email HTML 100% từ <code>sfpc@skyfirst.io.vn</code> (không gửi email chữ thuần).</li>
-              </ul>
-              <div style="padding:12px 14px;border-radius:10px;background:var(--bg-soft);border:1px solid var(--border);font-size:0.83rem;">
-                <strong>Nhịp sinh hoạt định kỳ 08 Ban:</strong><br>
-                &bull; Thứ 4 hàng tuần: Kiểm định học thuật &amp; rà soát bài viết mới.<br>
-                &bull; Thứ 6 hàng tuần: Họp điều phối liên ban &amp; kiểm tra Hộp thư Ẩn danh.<br>
-                &bull; Chủ nhật: Rà soát tiến độ dự án cộng đồng &amp; bảo vệ kiệt sức thành viên.
-              </div>
+              <div class="panel-head"><h3>Sổ tay Nghiệp vụ Nhanh</h3></div>
+              <p style="font-size:0.85rem;color:var(--text-secondary);">Mọi đầu việc sau khi hoàn thành cần gắn link Google Docs/Drive để Hội đồng Kiểm định rà soát trước khi xuất bản trên Super CMS.</p>
             </div>
           </div>
 
-          <div class="panel">
+          <div class="panel" style="margin-top:18px;">
             <div class="panel-head">
-              <h3>Bảng Đầu việc 08 Ban (${visibleTasks.length})</h3>
-              <select id="ws-dept-filter" class="role-pill">
-                <option value="all">Lọc: Tất cả 08 Ban</option>
+              <h3>Bảng Đầu việc 8 Ban (${visibleTasks.length})</h3>
+              <select id="ws-filter-dept" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);font-size:0.82rem;">
+                <option value="all">Lọc: Tất cả 8 Ban</option>
                 ${DEPARTMENTS_8.map(d => `<option value="${d}" ${wsFilter === d ? "selected" : ""}>${d}</option>`).join("")}
               </select>
             </div>
-            ${visibleTasks.length ? `<table class="data-table"><thead><tr><th>Đầu việc &amp; Ghi chú</th><th>Ban phụ trách</th><th>Hạn &amp; Tài liệu</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${visibleTasks.map(t => {
-              const origIdx = tasksList.indexOf(t);
-              return `<tr>
-                <td><strong>${t.title}</strong>${t.note ? `<div style="font-size:0.76rem;color:var(--text-muted);margin-top:2px;">${t.note}</div>` : ""}</td>
-                <td>${t.dept}</td>
-                <td>${t.deadline ? `<div>${t.deadline}</div>` : ""}${t.link ? `<a href="${t.link}" target="_blank" rel="noopener noreferrer" style="font-size:0.78rem;">Mở bản nháp</a>` : `<span style="font-size:0.76rem;color:var(--text-muted);">Chưa gắn link</span>`}</td>
-                <td><span class="tag ${t.stage === 'Cần chỉnh sửa' ? 'warn' : ''}">${t.stage}</span></td>
-                <td><button type="button" class="btn-outline" data-advance-task="${origIdx}" style="padding:4px 9px;font-size:0.75rem;">Chuyển bước</button></td>
-              </tr>`;
-            }).join("")}</tbody></table>` : `<p style="font-size:0.85rem;color:var(--text-muted);">Chưa có đầu việc nào trong bộ lọc này. Hãy tạo hoặc nộp bản nháp mới ở khung trên.</p>`}
+            <table class="data-table">
+              <thead><tr><th>Đầu việc</th><th>Ban</th><th>Phụ trách</th><th>Hạn</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+              <tbody>
+                ${visibleTasks.map((t, i) => `<tr>
+                  <td><strong>${t.title}</strong>${t.draftLink ? `<br><a href="${t.draftLink}" target="_blank" style="font-size:0.75rem;">Mở bản nháp</a>` : ""}</td>
+                  <td>${t.dept}</td><td>${t.owner}</td><td>${t.due || "-"}</td>
+                  <td><span class="tag ${t.stage === 'Hoàn thành' ? '' : 'warn'}">${t.stage}</span></td>
+                  <td style="display:flex;gap:6px;">
+                    <button type="button" class="btn-outline" data-done-task="${i}" style="padding:4px 8px;font-size:0.75rem;">Xong</button>
+                    <button type="button" class="btn-outline" data-del-task="${i}" style="padding:4px 8px;font-size:0.75rem;">Xóa</button>
+                  </td>
+                </tr>`).join("") || `<tr><td colspan="6" style="color:var(--text-muted);">Chưa có đầu việc nào.</td></tr>`}
+              </tbody>
+            </table>
           </div>
         `;
+        document.getElementById("ws-filter-dept").addEventListener("change", e => { window._wsDeptFilter = e.target.value; renderActiveTab(); });
         document.getElementById("toggle-burnout-btn").addEventListener("click", () => {
           burnoutGuard.status = burnoutGuard.status === "rest" ? "active" : "rest";
           saveStore("sfpc_admin_burnout", burnoutGuard);
-          addAudit("Cập nhật trạng thái trực ban", burnoutGuard.status === "rest" ? "Bật nghỉ ôn thi / giảm tải" : "Mở lại lịch trực ban");
           renderActiveTab();
         });
-        document.getElementById("ws-dept-filter").addEventListener("change", e => {
-          window._wsDeptFilter = e.target.value;
-          renderActiveTab();
-        });
-        document.getElementById("task-create-form").addEventListener("submit", e => {
+        document.getElementById("ws-task-form").addEventListener("submit", async e => {
           e.preventDefault();
-          const title = document.getElementById("task-title").value.trim();
-          const dept = document.getElementById("task-dept").value;
-          const deadline = document.getElementById("task-deadline").value;
-          const link = document.getElementById("task-link").value.trim();
-          const stage = document.getElementById("task-stage").value;
-          const note = document.getElementById("task-note").value.trim();
-          if (!title) return;
-          tasksList.unshift({ title, dept, deadline, link, stage, note });
+          const payload = {
+            department: document.getElementById("ws-dept").value,
+            title: document.getElementById("ws-title").value.trim(),
+            assignee: document.getElementById("ws-owner").value.trim(),
+            due_date: document.getElementById("ws-due").value,
+            draft_url: document.getElementById("ws-draft-link").value.trim(),
+            status: "Đang thực hiện"
+          };
+          let newId = null;
+          if (isCloudflareBackend) {
+            const r = await fetch("/api/admin/tasks", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+            if (r.ok) { const d = await r.json(); newId = d.id; }
+          }
+          tasksList.unshift({ id: newId, title: payload.title, dept: payload.department, owner: payload.assignee, due: payload.due_date, draftLink: payload.draft_url, stage: "Đang thực hiện" });
           saveStore("sfpc_admin_tasks", tasksList);
-          addAudit("Nộp/Giao đầu việc 08 Ban", `${title} (${dept})`);
           renderActiveTab();
         });
-        body.querySelectorAll("[data-advance-task]").forEach(btn => {
-          btn.addEventListener("click", () => {
-            const idx = Number(btn.dataset.advanceTask);
-            const flow = ["Đang thực hiện", "Chờ Hội đồng Kiểm định", "Cần chỉnh sửa", "Hoàn thành"];
-            const cur = flow.indexOf(tasksList[idx].stage);
-            tasksList[idx].stage = flow[(cur + 1) % flow.length];
-            saveStore("sfpc_admin_tasks", tasksList);
-            renderActiveTab();
-          });
-        });
+        body.querySelectorAll("[data-done-task]").forEach(b => b.addEventListener("click", async () => {
+          const t = visibleTasks[Number(b.dataset.doneTask)];
+          if (!t) return;
+          t.stage = "Hoàn thành";
+          if (isCloudflareBackend && t.id) await fetch("/api/admin/tasks", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: t.id, statusOnly: true, status: "Hoàn thành" }) });
+          saveStore("sfpc_admin_tasks", tasksList);
+          renderActiveTab();
+        }));
+        body.querySelectorAll("[data-del-task]").forEach(b => b.addEventListener("click", async () => {
+          const t = visibleTasks[Number(b.dataset.delTask)];
+          if (!t) return;
+          if (isCloudflareBackend && t.id) await fetch(`/api/admin/tasks/${t.id}`, { method: "DELETE", credentials: "same-origin" });
+          tasksList = tasksList.filter(x => x !== t);
+          saveStore("sfpc_admin_tasks", tasksList);
+          renderActiveTab();
+        }));
       } else if (activeTab === "inbox") {
-        const ticketArr = Object.values(anonTickets);
+        const threads = isCloudflareBackend ? liveInboxThreads : Object.values(localTickets);
         body.innerHTML = `
-          <div class="panel">
+          <div class="panel" style="margin-bottom:16px;">
             <div class="panel-head">
-              <h3>Hàng đợi Hộp thư Tâm lý Ẩn danh (Ban 07 &amp; Hội đồng Kiểm định)</h3>
-              <button type="button" class="btn-outline" id="admin-refresh-inbox">Làm mới hộp thư</button>
+              <h3>Hộp thư Tâm lý Ẩn danh (Mã hóa AES-256-GCM • Tự hủy sau 30 ngày)</h3>
+              <button type="button" class="btn-outline" id="refresh-inbox-btn" style="padding:6px 12px;font-size:0.8rem;">Làm mới từ D1</button>
             </div>
-            <p style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:14px;">Các thư do học sinh gửi từ trang công khai sẽ đồng bộ vào đây (mã hóa AES-256-GCM khi lên Cloudflare D1). Bạn có thể phản hồi trực tiếp theo đúng Mã tra cứu để người gửi đọc lại ngay.</p>
-            ${ticketArr.length ? ticketArr.map(t => `
-              <div class="panel" style="margin-bottom:14px;border-left:4px solid var(--emerald);">
-                <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-                  <div><strong>Mã: ${t.code}</strong> &bull; <span class="tag">${t.topic}</span> ${t.escalated ? `<span class="tag danger">Đã chuyển tuyến khẩn 111</span>` : ""}</div>
-                  <span style="font-size:0.78rem;color:var(--text-muted);">${t.createdAt || ""}</span>
-                </div>
-                <div style="display:grid;gap:8px;margin-bottom:12px;">
-                  ${(t.messages || []).map(m => `<div style="padding:10px 12px;border-radius:8px;background:var(--bg-soft);font-size:0.85rem;"><strong>${m.role === "sfpc" ? "SFPC phản hồi" : "Người gửi ẩn danh"}:</strong> ${m.text}</div>`).join("")}
-                </div>
-                <form class="admin-inbox-reply-form" data-ticket-code="${t.code}">
-                  <div class="form-group">
-                    <textarea rows="2" required placeholder="Nhập phản hồi thấu cảm, khoa học gửi vào mã ${t.code}..."></textarea>
-                  </div>
-                  <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                    <button type="submit" class="btn-emerald">Gửi phản hồi tới Mã ${t.code}</button>
-                    <button type="button" class="btn-danger" data-escalate-code="${t.code}">Chuyển tuyến khẩn (Chủ nhiệm + Cố vấn + 111/117/115)</button>
-                  </div>
-                </form>
-              </div>
-            `).join("") : `<p style="font-size:0.86rem;color:var(--text-muted);">Hiện chưa có thư ẩn danh nào trên thiết bị này. Khi người dùng gửi thư ở trang công khai <em>Hộp thư Tâm lý Ẩn danh</em>, thư sẽ xuất hiện tại đây.</p>`}
+            <p style="font-size:0.84rem;color:var(--text-secondary);">Hỗ trợ khẩn cấp 24/7: Trẻ em <strong>111</strong> &bull; Người lớn / Bạo lực gia đình <strong>117</strong> &bull; Ngôi nhà Bình yên <strong>1900 969 680</strong> &bull; Cấp cứu <strong>115</strong>.</p>
           </div>
+          ${threads.length ? threads.map((t, idx) => `
+            <div class="panel" style="margin-bottom:14px;">
+              <div class="panel-head">
+                <div><strong>${t.code}</strong> &bull; <span class="tag ${t.escalated ? 'danger' : ''}">${t.escalated ? 'ƯU TIÊN KHẨN CẤP' : (t.topic || 'Tâm lý')}</span></div>
+                <span style="font-size:0.78rem;color:var(--text-muted);">${t.createdAt || ""}</span>
+              </div>
+              <div style="display:grid;gap:8px;margin-bottom:12px;">
+                ${(t.messages || []).map(m => `<div style="padding:10px 12px;border-radius:10px;background:${m.role === 'sfpc' ? 'var(--emerald-soft)' : 'var(--bg-soft)'};font-size:0.86rem;"><strong>${m.role === 'sfpc' ? 'SFPC Phản hồi' : 'Người gửi ẩn danh'}:</strong> ${m.text}</div>`).join("")}
+              </div>
+              <form class="inbox-reply-form" data-code="${t.code}" style="display:flex;gap:8px;">
+                <input type="text" required placeholder="Nhập phản hồi định hướng an toàn từ Ban Bảo vệ..." style="flex:1;padding:9px 12px;border-radius:9px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);">
+                <button type="submit" class="btn-emerald">Gửi phản hồi</button>
+              </form>
+            </div>
+          `).join("") : `<div class="panel"><p style="color:var(--text-muted);">Chưa có thư ẩn danh nào trong D1.</p></div>`}
         `;
-        document.getElementById("admin-refresh-inbox").addEventListener("click", renderActiveTab);
-        body.querySelectorAll(".admin-inbox-reply-form").forEach(f => {
-          f.addEventListener("submit", e => {
-            e.preventDefault();
-            const code = f.dataset.ticketCode;
-            const txt = f.querySelector("textarea").value.trim();
-            if (!txt) return;
-            const store = loadStore("sfpc_anon_tickets", {});
-            if (store[code]) {
-              store[code].messages.push({ role: "sfpc", text: txt, time: new Date().toLocaleTimeString("vi-VN") });
-              saveStore("sfpc_anon_tickets", store);
-              addAudit("Phản hồi Hộp thư ẩn danh", `Đã gửi phản hồi cho mã ${code}`);
-              renderActiveTab();
-            }
-          });
-        });
-        body.querySelectorAll("[data-escalate-code]").forEach(btn => {
-          btn.addEventListener("click", () => {
-            const code = btn.dataset.escalateCode;
-            const store = loadStore("sfpc_anon_tickets", {});
-            if (store[code]) {
-              store[code].escalated = true;
-              saveStore("sfpc_anon_tickets", store);
-              addAudit("Báo động Chuyển tuyến khẩn", `Kích hoạt quy trình 111 & Cố vấn cho mã ${code}`);
-              renderActiveTab();
-            }
-          });
-        });
+        document.getElementById("refresh-inbox-btn").addEventListener("click", () => syncAllFromCloudflare());
+        body.querySelectorAll(".inbox-reply-form").forEach(f => f.addEventListener("submit", async e => {
+          e.preventDefault();
+          const code = f.dataset.code;
+          const msg = f.querySelector("input").value.trim();
+          if (!msg) return;
+          const res = await fetch("/api/admin/inbox/reply", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, message: msg }) });
+          if (res.ok) await syncAllFromCloudflare();
+        }));
       } else if (activeTab === "cms") {
         body.innerHTML = `
           <div class="grid-2">
             <div class="panel">
-              <div class="panel-head"><h3>Soạn thảo CMS &amp; Nhúng Link / Embed Đa năng</h3></div>
-              <form id="cms-editor-form">
+              <div class="panel-head"><h3>Super CMS — Đăng Bài viết, Tin tức, Nghiên cứu &amp; Nhúng</h3></div>
+              <form id="cms-post-form">
+                <input type="hidden" id="cms-edit-id" value="">
                 <div class="form-row">
                   <div class="form-group">
-                    <label>Chuyên trang hiển thị</label>
-                    <select id="cms-page">
-                      <option value="Thư viện tâm lý học">Thư viện tâm lý học</option>
-                      <option value="Nghiên cứu khoa học">Nghiên cứu khoa học</option>
-                      <option value="Góc sức khỏe tinh thần">Góc sức khỏe tinh thần</option>
-                      <option value="Tâm lý học đường">Tâm lý học đường</option>
-                      <option value="An toàn số & bảo vệ trẻ em">An toàn số &amp; bảo vệ trẻ em</option>
-                      <option value="Giáo dục giới tính">Giáo dục giới tính</option>
-                      <option value="Tin tức và hoạt động">Tin tức và hoạt động</option>
+                    <label>Chuyên mục trên Website</label>
+                    <select id="cms-section">
+                      <option value="news">Tin tức &amp; Hoạt động</option>
+                      <option value="research">Nghiên cứu Khoa học</option>
+                      <option value="library">Thư viện Tri thức</option>
+                      <option value="embed">Tài liệu Nhúng / Liên kết</option>
                     </select>
                   </div>
                   <div class="form-group">
-                    <label>Chế độ hiển thị tài nguyên</label>
+                    <label>Nhãn phân loại</label>
+                    <input type="text" id="cms-category" value="Tin tức" placeholder="VD: Sự kiện, Báo cáo, Tài liệu...">
+                  </div>
+                </div>
+                <div class="form-group"><label>Tiêu đề bài viết</label><input type="text" id="cms-title" required placeholder="Nhập tiêu đề bài viết mới..."></div>
+                <div class="form-group"><label>Tóm tắt ngắn</label><textarea id="cms-summary" rows="2" placeholder="1-2 câu giới thiệu nội dung chính..."></textarea></div>
+                <div class="form-group"><label>Nội dung chi tiết toàn văn</label><textarea id="cms-body" rows="5" placeholder="Viết nội dung bài viết đầy đủ..."></textarea></div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label>Ảnh bìa bài viết (Tải lên R2 hoặc dán URL)</label>
+                    <input type="text" id="cms-cover" placeholder="/api/media/...">
+                    <input type="file" id="cms-cover-file" accept="image/*" style="margin-top:6px;">
+                  </div>
+                  <div class="form-group">
+                    <label>Chế độ Liên kết / Nhúng ngoài (tùy chọn)</label>
                     <select id="cms-mode">
-                      <option value="link">Dạng Link (Nút dẫn / Thẻ nguồn)</option>
-                      <option value="embed">Dạng Nhúng (Embed trực tiếp vào bài)</option>
+                      <option value="article">Bài viết toàn văn chuẩn SFPC</option>
+                      <option value="link">Mở Liên kết ngoài an toàn (Tab mới)</option>
+                      <option value="embed">Nhúng trực tiếp (YouTube / Drive / Google Form)</option>
                     </select>
                   </div>
                 </div>
                 <div class="form-group">
-                  <label>Tiêu đề bài viết / khối tài nguyên</label>
-                  <input type="text" id="cms-title" required placeholder="Nhập tiêu đề chuẩn tiếng Việt">
+                  <label>Đường dẫn tài liệu / Video / Form ngoài (nếu có)</label>
+                  <input type="url" id="cms-url" placeholder="https://youtube.com/... hoặc https://docs.google.com/...">
+                  <div id="cms-url-warn" class="alert-box"></div>
                 </div>
-                <div class="form-group">
-                  <label>Đường dẫn URL (YouTube, PDF, Google Docs, Forms, Canva hoặc Web)</label>
-                  <input type="url" id="cms-url" placeholder="https://...">
+                <div class="form-row">
+                  <div class="form-group"><label>Trích dẫn APA (tùy chọn)</label><input type="text" id="cms-citation" placeholder="SFPC (2026)..."></div>
+                  <div class="form-group"><label>Trạng thái</label><select id="cms-status"><option value="published">Xuất bản ngay lên Web</option><option value="draft">Lưu nháp nội bộ</option></select></div>
                 </div>
-                <div class="form-group">
-                  <label>Nguồn trích dẫn khoa học bắt buộc (APA / WHO / UNESCO)</label>
-                  <input type="text" id="cms-citation" required placeholder="Ví dụ: UNESCO (2018), International Technical Guidance on Sexuality Education">
+                <div style="display:flex;gap:8px;">
+                  <button type="submit" class="btn-primary">Đăng / Lưu bài viết lên D1</button>
+                  <button type="button" class="btn-outline" id="cms-reset-btn">Soạn mới</button>
                 </div>
-                <div class="form-group">
-                  <label>Nội dung tóm tắt / mô tả</label>
-                  <textarea id="cms-body" rows="3" required placeholder="Nội dung biên tập (không dùng câu chẩn đoán bệnh lý y khoa)"></textarea>
-                </div>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                  <button type="button" class="btn-outline" id="cms-preview-embed-btn">Xem trước Link / Nhúng</button>
-                  <button type="submit" class="btn-primary">Kiểm định &amp; Lưu bài viết</button>
-                </div>
-                <div id="cms-gate-msg" class="alert-box"></div>
+                <div id="cms-feedback" class="alert-box"></div>
               </form>
             </div>
 
             <div class="panel">
-              <div class="panel-head"><h3>Khung Xem trước Dạng Link / Dạng Nhúng</h3></div>
-              <div class="embed-preview-frame" id="cms-live-preview">
-                <p style="font-size:0.84rem;color:var(--text-muted);">Nhập URL và chọn chế độ <strong>Dạng Link</strong> hoặc <strong>Dạng Nhúng</strong> rồi bấm <em>Xem trước</em> để kiểm tra hiển thị trực tiếp.</p>
+              <div class="panel-head"><h3>Danh sách Bài viết trên Website (${cmsItems.length})</h3></div>
+              <div style="max-height:640px;overflow-y:auto;">
+                <table class="data-table">
+                  <thead><tr><th>Tiêu đề</th><th>Mục</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                  <tbody>
+                    ${cmsItems.map((c, idx) => `<tr>
+                      <td><strong>${c.title}</strong>${c.resource_url ? `<br><span style="font-size:0.74rem;color:var(--text-muted);">${c.display_mode}: ${c.resource_url.slice(0, 38)}...</span>` : ""}</td>
+                      <td>${c.section || "news"}</td>
+                      <td><span class="tag ${c.status === 'draft' ? 'warn' : ''}">${c.status === 'draft' ? 'Nháp' : 'Đã đăng'}</span></td>
+                      <td style="display:flex;gap:6px;">
+                        <button type="button" class="btn-outline" data-edit-cms="${idx}" style="padding:4px 8px;font-size:0.74rem;">Sửa</button>
+                        <button type="button" class="btn-outline" data-del-cms="${idx}" style="padding:4px 8px;font-size:0.74rem;">Xóa</button>
+                      </td>
+                    </tr>`).join("") || `<tr><td colspan="4" style="color:var(--text-muted);">Chưa có bài viết CMS nào.</td></tr>`}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
-
-          <div class="panel">
-            <div class="panel-head"><h3>Danh sách Bài viết &amp; Khối Nhúng đã lưu (${cmsItems.length})</h3></div>
-            ${cmsItems.length ? `<table class="data-table"><thead><tr><th>Tiêu đề</th><th>Trang</th><th>Kiểu</th><th>Trạng thái</th><th>Nguồn trích dẫn</th></tr></thead><tbody>${cmsItems.map(c => `<tr><td><strong>${c.title}</strong></td><td>${c.page}</td><td><span class="tag">${c.mode === "embed" ? "Dạng Nhúng" : "Dạng Link"}</span></td><td><span class="tag warn">${c.status}</span></td><td>${c.citation}</td></tr>`).join("")}</tbody></table>` : `<p style="font-size:0.85rem;color:var(--text-muted);">Chưa có bài viết mới nào được tạo trong trình biên tập.</p>`}
-          </div>
         `;
-
-        document.getElementById("cms-preview-embed-btn").addEventListener("click", () => {
+        const urlInp = document.getElementById("cms-url");
+        const urlWarn = document.getElementById("cms-url-warn");
+        const checkBlockedEmbed = () => {
+          const u = urlInp.value.trim().toLowerCase();
           const mode = document.getElementById("cms-mode").value;
-          const title = document.getElementById("cms-title").value.trim() || "Tài liệu tham khảo SFPC";
-          const url = document.getElementById("cms-url").value.trim();
-          const box = document.getElementById("cms-live-preview");
-          if (!url) {
-            box.innerHTML = `<p style="color:var(--danger-text);font-size:0.84rem;">Vui lòng nhập đường dẫn URL để xem trước.</p>`;
-            return;
-          }
-          if (mode === "link") {
-            box.innerHTML = `<div style="padding:14px;border-radius:10px;border:1px solid var(--border);background:var(--bg-elevated);">
-              <span class="tag">Liên kết tài liệu</span>
-              <h4 class="serif" style="margin:8px 0 4px;">${title}</h4>
-              <a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>
-            </div>`;
+          const blocked = ["facebook.com", "fb.com", "instagram.com", "tiktok.com", "zalo.me", "threads.net", "vnexpress.net", "tuoitre.vn"];
+          if (mode === "embed" && blocked.some(h => u.includes(h))) {
+            urlWarn.className = "alert-box show warn";
+            urlWarn.textContent = "Lưu ý: Tên miền này chặn nhúng iframe (X-Frame-Options). Website sẽ tự chuyển sang Thẻ Mở nhanh tab mới để tránh khung cấm đỏ!";
           } else {
-            let embedSrc = url;
-            const ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]+)/);
-            if (ytMatch) embedSrc = `https://www.youtube.com/embed/${ytMatch[1]}`;
-            box.innerHTML = `<div style="margin-bottom:8px;font-size:0.8rem;font-weight:600;color:var(--emerald);">Khung nhúng trực tiếp (${embedSrc})</div>
-              <iframe src="${embedSrc}" style="width:100%;height:260px;border:1px solid var(--border);border-radius:8px;" loading="lazy" allowfullscreen></iframe>`;
+            urlWarn.className = "alert-box";
+          }
+        };
+        urlInp.addEventListener("input", checkBlockedEmbed);
+        document.getElementById("cms-mode").addEventListener("change", checkBlockedEmbed);
+        document.getElementById("cms-cover-file").addEventListener("change", async ev => {
+          const file = ev.target.files && ev.target.files[0];
+          if (!file) return;
+          const fd = new FormData();
+          fd.append("file", file);
+          fd.append("folder", "posts");
+          const r = await fetch("/api/admin/upload", { method: "POST", credentials: "same-origin", body: fd });
+          if (r.ok) {
+            const d = await r.json();
+            if (d.url) document.getElementById("cms-cover").value = d.url;
           }
         });
-
-        document.getElementById("cms-editor-form").addEventListener("submit", e => {
+        document.getElementById("cms-reset-btn").addEventListener("click", () => {
+          document.getElementById("cms-post-form").reset();
+          document.getElementById("cms-edit-id").value = "";
+        });
+        document.getElementById("cms-post-form").addEventListener("submit", async e => {
           e.preventDefault();
-          const page = document.getElementById("cms-page").value;
-          const mode = document.getElementById("cms-mode").value;
-          const title = document.getElementById("cms-title").value.trim();
-          const url = document.getElementById("cms-url").value.trim();
-          const citation = document.getElementById("cms-citation").value.trim();
-          const bodyTxt = document.getElementById("cms-body").value.trim();
-          const msg = document.getElementById("cms-gate-msg");
-
-          // Pre-publish Academic & Medical Safety Gate
-          if (/chắc chắn bạn bị|kê đơn|chữa khỏi hoàn toàn/i.test(bodyTxt)) {
-            msg.className = "alert-box show error";
-            msg.textContent = "Bộ Kiểm định Học thuật chặn lưu: Nội dung chứa cụm từ khẳng định chẩn đoán/điều trị y khoa trái thẩm quyền.";
+          const fb = document.getElementById("cms-feedback");
+          const payload = {
+            id: document.getElementById("cms-edit-id").value ? Number(document.getElementById("cms-edit-id").value) : undefined,
+            section: document.getElementById("cms-section").value,
+            category: document.getElementById("cms-category").value.trim() || "Tin tức",
+            title: document.getElementById("cms-title").value.trim(),
+            summary: document.getElementById("cms-summary").value.trim(),
+            body: document.getElementById("cms-body").value.trim(),
+            cover_url: document.getElementById("cms-cover").value.trim(),
+            display_mode: document.getElementById("cms-mode").value,
+            resource_url: document.getElementById("cms-url").value.trim(),
+            citation: document.getElementById("cms-citation").value.trim(),
+            status: document.getElementById("cms-status").value
+          };
+          const res = await fetch("/api/admin/posts", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+          const d = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            fb.className = "alert-box show error";
+            fb.textContent = d.error || "Không thể lưu bài viết.";
             return;
           }
-          if (!title || !citation || !bodyTxt) {
-            msg.className = "alert-box show error";
-            msg.textContent = "Vui lòng điền đủ tiêu đề, nguồn trích dẫn khoa học và nội dung.";
-            return;
-          }
-          const status = (roleView === "chair" || roleView === "academic") ? "Đã xuất bản" : "Chờ Hội đồng Kiểm định";
-          cmsItems.unshift({ page, mode, title, url, citation, body: bodyTxt, status, createdAt: new Date().toLocaleString("vi-VN") });
-          saveStore("sfpc_admin_cms", cmsItems);
-          addAudit("Lưu nội dung CMS", `${title} [${mode}] – ${status}`);
-          renderActiveTab();
+          await syncAllFromCloudflare();
+          const fb2 = document.getElementById("cms-feedback");
+          if (fb2) { fb2.className = "alert-box show success"; fb2.textContent = "Đã lưu & đồng bộ bài viết ra Website thành công!"; }
         });
+        body.querySelectorAll("[data-edit-cms]").forEach(b => b.addEventListener("click", () => {
+          const c = cmsItems[Number(b.dataset.editCms)];
+          if (!c) return;
+          document.getElementById("cms-edit-id").value = c.id || "";
+          document.getElementById("cms-section").value = c.section || "news";
+          document.getElementById("cms-category").value = c.category || "Tin tức";
+          document.getElementById("cms-title").value = c.title || "";
+          document.getElementById("cms-summary").value = c.summary || "";
+          document.getElementById("cms-body").value = c.body || "";
+          document.getElementById("cms-cover").value = c.cover_url || "";
+          document.getElementById("cms-mode").value = c.display_mode || "article";
+          document.getElementById("cms-url").value = c.resource_url || "";
+          document.getElementById("cms-citation").value = c.citation || "";
+          document.getElementById("cms-status").value = c.status || "published";
+        }));
+        body.querySelectorAll("[data-del-cms]").forEach(b => b.addEventListener("click", async () => {
+          const c = cmsItems[Number(b.dataset.delCms)];
+          if (!c) return;
+          if (isCloudflareBackend && c.id) await fetch(`/api/admin/posts/${c.id}`, { method: "DELETE", credentials: "same-origin" });
+          await syncAllFromCloudflare();
+        }));
       } else if (activeTab === "owl") {
         body.innerHTML = `
           <div class="grid-2">
             <div class="panel">
-              <div class="panel-head"><h3>Cấu hình Cú Tri Thức AI &amp; 4 Chế độ Chuột</h3></div>
+              <div class="panel-head"><h3>Cấu hình Cú Tri Thức AI &amp; 4 Chế độ Chuột (Đồng bộ Web)</h3></div>
               <form id="owl-cfg-form">
                 <div class="form-row">
                   <div class="form-group">
-                    <label>Giới hạn số từ bôi đen tối đa</label>
-                    <input type="number" id="owl-word-limit" min="10" max="60" value="${owlConfig.wordLimit}">
-                  </div>
-                  <div class="form-group">
-                    <label>Chế độ Chuột &amp; Cú mặc định trên web</label>
-                    <select id="owl-cursor-default">
-                      <option value="normal" ${owlConfig.cursorMode === "normal" ? "selected" : ""}>1. Bình thường</option>
-                      <option value="pretty" ${owlConfig.cursorMode === "pretty" ? "selected" : ""}>2. Chuột đẹp</option>
-                      <option value="both" ${owlConfig.cursorMode === "both" ? "selected" : ""}>3. Vừa Chuột đẹp vừa Cú</option>
-                      <option value="owl-only" ${owlConfig.cursorMode === "owl-only" ? "selected" : ""}>4. Chỉ Cú</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="form-row">
-                  <div class="form-group">
-                    <label>Bộ máy AI (/api/owl-explain)</label>
-                    <select id="owl-engine">
-                      <option value="workers-ai" ${owlConfig.engine === "workers-ai" ? "selected" : ""}>Cloudflare Workers AI (0 VNĐ)</option>
-                      <option value="gemini" ${owlConfig.engine === "gemini" ? "selected" : ""}>Google Gemini API (Secret Key)</option>
+                    <label>Trạng thái Cú Tri Thức AI</label>
+                    <select id="owl-enabled">
+                      <option value="true" ${owlConfig.enabled !== false ? "selected" : ""}>Đang Bật (Hoạt động toàn web)</option>
+                      <option value="false" ${owlConfig.enabled === false ? "selected" : ""}>Tạm Tắt tra cứu AI</option>
                     </select>
                   </div>
                   <div class="form-group">
-                    <label>Ngưỡng ngắt mạch AI/ngày (lượt)</label>
-                    <input type="number" id="owl-circuit" min="50" max="5000" value="${owlConfig.circuitLimit}">
+                    <label>Ngưỡng từ bôi đen tối đa</label>
+                    <input type="number" id="owl-maxwords" min="5" max="80" value="${owlConfig.maxWords || 30}">
                   </div>
                 </div>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                  <button type="submit" class="btn-primary">Lưu cấu hình Cú Tri Thức</button>
-                  <button type="button" class="btn-emerald" id="test-dual-ai-btn">Kiểm tra kết nối Gemini &amp; Workers AI</button>
+                <div class="form-group">
+                  <label>Chế độ Chuột &amp; Cú mặc định cho khách mới</label>
+                  <select id="owl-default-mode">
+                    <option value="both" ${owlConfig.defaultCursorMode === "both" ? "selected" : ""}>3. Vừa Chuột đẹp vừa Cú bay theo</option>
+                    <option value="pretty" ${owlConfig.defaultCursorMode === "pretty" ? "selected" : ""}>2. Chuột đẹp kiểu game + click ripple</option>
+                    <option value="owl-only" ${owlConfig.defaultCursorMode === "owl-only" ? "selected" : ""}>4. Chỉ Cú bay theo</option>
+                    <option value="normal" ${owlConfig.defaultCursorMode === "normal" ? "selected" : ""}>1. Bình thường</option>
+                  </select>
                 </div>
-                <div id="dual-ai-health-box" class="alert-box"></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="submit" class="btn-primary">Lưu cấu hình lên Cloudflare D1</button>
+                  <button type="button" class="btn-outline" id="test-ai-health-btn">Kiểm tra sức khỏe Gemini &amp; Workers AI</button>
+                </div>
+                <div id="owl-cfg-fb" class="alert-box"></div>
               </form>
             </div>
 
             <div class="panel">
-              <div class="panel-head"><h3>Thêm Từ khóa Ưu tiên SFPC (Không gọi AI ngoài)</h3></div>
+              <div class="panel-head"><h3>Thêm Quy tắc Từ khóa Nội bộ (Ưu tiên cao nhất)</h3></div>
               <form id="owl-rule-form">
-                <div class="form-group">
-                  <label>Từ khóa kích hoạt</label>
-                  <input type="text" id="rule-key" required placeholder="Ví dụ: Tổng đài 111, SFPC, Đồng thuận FRIES">
+                <div class="form-row">
+                  <div class="form-group"><label>Từ khóa bôi đen</label><input type="text" id="owl-kw" required placeholder="VD: đồng thuận fries"></div>
+                  <div class="form-group"><label>Tiêu đề thẻ</label><input type="text" id="owl-title" placeholder="VD: Nguyên tắc Đồng thuận FRIES"></div>
                 </div>
-                <div class="form-group">
-                  <label>Giải thích chuẩn xác</label>
-                  <textarea id="rule-explain" rows="3" required placeholder="Nội dung Cú trả lời ngay lập tức khi bôi đen từ khóa này"></textarea>
-                </div>
-                <button type="submit" class="btn-emerald">Thêm vào Kho ưu tiên</button>
+                <div class="form-group"><label>Giải thích khoa học</label><textarea id="owl-exp" rows="3" required></textarea></div>
+                <div class="form-group"><label>Gợi ý thực hành</label><input type="text" id="owl-tip" placeholder="Tùy chọn"></div>
+                <button type="submit" class="btn-emerald">Lưu quy tắc lên D1</button>
               </form>
             </div>
           </div>
 
-          <div class="panel">
-            <div class="panel-head"><h3>Kho quy tắc ưu tiên bổ sung (${owlRules.length})</h3></div>
-            ${owlRules.length ? `<table class="data-table"><thead><tr><th>Từ khóa</th><th>Giải thích ưu tiên</th></tr></thead><tbody>${owlRules.map(r => `<tr><td><strong>${r.key}</strong></td><td>${r.explain}</td></tr>`).join("")}</tbody></table>` : `<p style="font-size:0.85rem;color:var(--text-muted);">Đang sử dụng bộ quy tắc gốc SFPC (111, 5 đơn vị Hệ sinh thái Sky First và thuật ngữ tâm lý học).</p>`}
+          <div class="panel" style="margin-top:18px;">
+            <div class="panel-head"><h3>Danh sách Quy tắc Từ khóa trên D1 (${owlRules.length})</h3></div>
+            <table class="data-table">
+              <thead><tr><th>Từ khóa</th><th>Tiêu đề</th><th>Giải thích</th><th>Xóa</th></tr></thead>
+              <tbody>
+                ${owlRules.map((r, i) => `<tr><td><strong>${r.kw}</strong></td><td>${r.title}</td><td>${r.text}</td><td><button type="button" class="btn-outline" data-del-rule="${i}" style="padding:4px 8px;font-size:0.75rem;">Xóa</button></td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--text-muted);">Chưa có quy tắc tùy chỉnh nào.</td></tr>`}
+              </tbody>
+            </table>
           </div>
         `;
-        document.getElementById("owl-cfg-form").addEventListener("submit", e => {
+        document.getElementById("owl-cfg-form").addEventListener("submit", async e => {
           e.preventDefault();
-          owlConfig = {
-            wordLimit: Number(document.getElementById("owl-word-limit").value) || 30,
-            cursorMode: document.getElementById("owl-cursor-default").value,
-            engine: document.getElementById("owl-engine").value,
-            circuitLimit: Number(document.getElementById("owl-circuit").value) || 500
+          const cfg = {
+            enabled: document.getElementById("owl-enabled").value === "true",
+            maxWords: Number(document.getElementById("owl-maxwords").value) || 30,
+            defaultCursorMode: document.getElementById("owl-default-mode").value,
+            aiPriority: "gemini_first"
           };
-          saveStore("sfpc_admin_owl_cfg", owlConfig);
-          addAudit("Cập nhật cấu hình Cú AI", `Giới hạn ${owlConfig.wordLimit} từ, Chế độ ${owlConfig.cursorMode}`);
-          renderActiveTab();
+          const fb = document.getElementById("owl-cfg-fb");
+          const r = await fetch("/api/admin/owl", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config: cfg }) });
+          if (r.ok) {
+            owlConfig = cfg;
+            fb.className = "alert-box show success";
+            fb.textContent = "Đã lưu cấu hình Cú & Chuột lên Cloudflare D1! Website đã áp dụng ngay.";
+          }
         });
-        document.getElementById("owl-rule-form").addEventListener("submit", e => {
+        document.getElementById("test-ai-health-btn").addEventListener("click", async () => {
+          const fb = document.getElementById("owl-cfg-fb");
+          fb.className = "alert-box show warn";
+          fb.textContent = "Đang kiểm tra kết nối Gemini & Cloudflare Workers AI...";
+          try {
+            const r = await fetch("/api/ai-health");
+            const d = await r.json();
+            fb.className = "alert-box show " + (d.ok ? "success" : "error");
+            fb.textContent = `Gemini: ${d.gemini?.ok ? "Sẵn sàng" : (d.gemini?.status || "Lỗi")} | Workers AI: ${d.workers_ai?.ok ? "Sẵn sàng" : "Chưa bật"}`;
+          } catch {
+            fb.className = "alert-box show error";
+            fb.textContent = "Không kiểm tra được /api/ai-health.";
+          }
+        });
+        document.getElementById("owl-rule-form").addEventListener("submit", async e => {
           e.preventDefault();
-          const key = document.getElementById("rule-key").value.trim();
-          const explain = document.getElementById("rule-explain").value.trim();
-          if (!key || !explain) return;
-          owlRules.unshift({ key, explain });
-          saveStore("sfpc_admin_owl_rules", owlRules);
-          addAudit("Thêm từ khóa Cú Tri Thức", key);
-          renderActiveTab();
+          const rule = {
+            keyword: document.getElementById("owl-kw").value.trim(),
+            title: document.getElementById("owl-title").value.trim(),
+            explanation: document.getElementById("owl-exp").value.trim(),
+            tip: document.getElementById("owl-tip").value.trim()
+          };
+          await fetch("/api/admin/owl", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rule }) });
+          await syncAllFromCloudflare();
         });
-        const testAiBtn = document.getElementById("test-dual-ai-btn");
-        if (testAiBtn) {
-          testAiBtn.addEventListener("click", async () => {
-            const box = document.getElementById("dual-ai-health-box");
-            box.className = "alert-box show warn";
-            box.textContent = "Đang kiểm tra kết nối trực tiếp tới /api/ai-health và /api/owl-explain...";
-            try {
-              const [hRes, tRes] = await Promise.all([
-                fetch("/api/ai-health"),
-                fetch("/api/owl-explain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: "tâm lý học xã hội", context: "admin_test" }) })
-              ]);
-              const h = await hRes.json();
-              const t = await tRes.json();
-              box.className = "alert-box show success";
-              box.innerHTML = `<strong>Trạng thái Dual-AI:</strong> Gemini Key: <strong>${h.gemini_configured ? "Đã gắn" : "Chưa gắn"}</strong> &bull; Workers AI: <strong>${h.workers_ai_bound ? "Sẵn sàng" : "Chưa gắn"}</strong> &bull; D1: <strong>${h.db_ready ? "Sẵn sàng" : "Đang khởi tạo"}</strong>.<br><strong>Thử nghiệm phản hồi (${t.provider || "ok"}):</strong> ${t.explain || "Đã phản hồi."}`;
-            } catch (err) {
-              box.className = "alert-box show warn";
-              box.textContent = "Chức năng kiểm tra trực tuyến sẽ hoạt động khi chạy trên tên miền Cloudflare (sfpc.skyfirst.io.vn).";
-            }
-          });
-        }
+        body.querySelectorAll("[data-del-rule]").forEach(b => b.addEventListener("click", async () => {
+          const r = owlRules[Number(b.dataset.delRule)];
+          if (r && r.id) await fetch(`/api/admin/owl/${r.id}`, { method: "DELETE", credentials: "same-origin" });
+          await syncAllFromCloudflare();
+        }));
       } else if (activeTab === "surveys") {
         body.innerHTML = `
           <div class="grid-2">
             <div class="panel">
-              <div class="panel-head"><h3>Studio Tạo Khảo sát Khoa học Ẩn danh</h3></div>
-              <form id="survey-create-form">
+              <div class="panel-head"><h3>Form Builder — Tạo Biểu mẫu Khảo sát / Đăng ký Web</h3></div>
+              <form id="fb-create-form">
+                <div class="form-group"><label>Tên Biểu mẫu</label><input type="text" id="fb-title" required placeholder="VD: Đăng ký Tọa đàm Tâm lý Học đường tháng 12"></div>
+                <div class="form-group"><label>Mô tả ngắn</label><textarea id="fb-desc" rows="2" placeholder="Hướng dẫn người điền..."></textarea></div>
                 <div class="form-group">
-                  <label>Tên đề tài khảo sát</label>
-                  <input type="text" id="sv-title" required placeholder="Ví dụ: Khảo sát áp lực học tập học sinh THPT">
+                  <label>Danh sách Câu hỏi (mỗi dòng 1 câu hỏi; thêm <code>|textarea</code>, <code>|email</code> hoặc <code>|select:Lựa chọn 1,Lựa chọn 2</code>)</label>
+                  <textarea id="fb-fields" rows="5" required>Họ và tên|text
+Email|email
+Đơn vị / Trường lớp|text
+Câu hỏi hoặc chia sẻ thêm|textarea</textarea>
                 </div>
-                <div class="form-row">
-                  <div class="form-group">
-                    <label>Loại thang đo</label>
-                    <select id="sv-scale">
-                      <option value="Likert 5 mức độ">Thang đo Likert 5 mức độ</option>
-                      <option value="Trắc nghiệm & Câu hỏi mở">Trắc nghiệm &amp; Câu hỏi mở</option>
-                    </select>
-                  </div>
-                  <div class="form-group">
-                    <label>Phiếu Đồng thuận có hiểu biết</label>
-                    <select id="sv-consent">
-                      <option value="Bắt buộc + Giám hộ dưới 18 tuổi">Bắt buộc + Giám hộ dưới 18 tuổi</option>
-                      <option value="Bắt buộc người trưởng thành">Bắt buộc người trưởng thành</option>
-                    </select>
-                  </div>
-                </div>
-                <button type="submit" class="btn-primary">Tạo bảng hỏi ẩn danh</button>
+                <button type="submit" class="btn-primary">Tạo Biểu mẫu &amp; Mở trên Website</button>
               </form>
-              <div style="margin-top:14px;">
-                ${surveysList.map(sv => `<div style="padding:10px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;font-size:0.84rem;"><strong>${sv.title}</strong><br><span class="tag">${sv.scale}</span> &bull; ${sv.consent}</div>`).join("")}
-              </div>
             </div>
 
             <div class="panel">
-              <div class="panel-head"><h3>Danh bạ Nguồn Hỗ trợ Chuyên môn Chính thống</h3></div>
-              <form id="dir-add-form" style="margin-bottom:14px;">
-                <div class="form-row">
-                  <div class="form-group"><label>Tên cơ sở / Đường dây nóng</label><input type="text" id="dir-name" required></div>
-                  <div class="form-group"><label>Khu vực &amp; Liên hệ</label><input type="text" id="dir-contact" required placeholder="TP.HCM / 111"></div>
-                </div>
-                <button type="submit" class="btn-emerald">Thêm vào Danh bạ hỗ trợ</button>
-              </form>
-              <table class="data-table"><thead><tr><th>Đơn vị</th><th>Khu vực</th><th>Liên hệ</th></tr></thead><tbody>${crisisDirectory.map(d => `<tr><td><strong>${d.name}</strong></td><td>${d.area}</td><td>${d.contact}</td></tr>`).join("")}</tbody></table>
+              <div class="panel-head"><h3>Danh bạ Chuyển tuyến Khẩn cấp (111 / 117 / 115)</h3></div>
+              <table class="data-table">
+                <thead><tr><th>Đơn vị</th><th>Phạm vi</th><th>Số liên hệ</th></tr></thead>
+                <tbody>
+                  ${crisisDirectory.map(c => `<tr><td><strong>${c.name}</strong></td><td>${c.area}</td><td><strong>${c.contact}</strong></td></tr>`).join("")}
+                </tbody>
+              </table>
             </div>
           </div>
+
+          <div class="panel" style="margin-top:18px;">
+            <div class="panel-head"><h3>Biểu mẫu đang quản lý (${liveFormsList.length}) &amp; Phản hồi (${liveFormResponses.length})</h3></div>
+            <table class="data-table">
+              <thead><tr><th>Biểu mẫu</th><th>Số câu hỏi</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+              <tbody>
+                ${liveFormsList.map(f => `<tr>
+                  <td><strong>${f.title}</strong><br><span style="font-size:0.75rem;color:var(--text-muted);">${f.description || ""}</span></td>
+                  <td>${(f.fields || []).length}</td>
+                  <td><span class="tag ${f.is_open ? '' : 'warn'}">${f.is_open ? "Đang mở" : "Đã đóng"}</span></td>
+                  <td style="display:flex;gap:6px;">
+                    <button type="button" class="btn-outline" data-toggle-form="${f.id}" data-open="${f.is_open ? 0 : 1}" style="padding:4px 8px;font-size:0.75rem;">${f.is_open ? "Đóng" : "Mở"}</button>
+                    <button type="button" class="btn-outline" data-del-form="${f.id}" style="padding:4px 8px;font-size:0.75rem;">Xóa</button>
+                  </td>
+                </tr>`).join("") || `<tr><td colspan="4" style="color:var(--text-muted);">Chưa có biểu mẫu nào được tạo.</td></tr>`}
+              </tbody>
+            </table>
+            ${liveFormResponses.length ? `<h4 style="margin:16px 0 8px;">Phản hồi mới nhất</h4><table class="data-table"><thead><tr><th>Biểu mẫu</th><th>Người gửi</th><th>Câu trả lời</th><th>Thời gian</th></tr></thead><tbody>${liveFormResponses.slice(0, 30).map(r => `<tr><td>${r.form_title}</td><td>${r.submitter_name || "-"} (${r.submitter_email || "-"})</td><td style="font-size:0.78rem;">${Object.entries(r.answers || {}).map(([k, v]) => `<b>${k}:</b> ${v}`).join("<br>")}</td><td>${r.created_at}</td></tr>`).join("")}</tbody></table>` : ""}
+          </div>
         `;
-        document.getElementById("survey-create-form").addEventListener("submit", e => {
+        document.getElementById("fb-create-form").addEventListener("submit", async e => {
           e.preventDefault();
-          const title = document.getElementById("sv-title").value.trim();
-          if (!title) return;
-          surveysList.unshift({ title, scale: document.getElementById("sv-scale").value, consent: document.getElementById("sv-consent").value });
-          saveStore("sfpc_admin_surveys", surveysList);
-          addAudit("Tạo khảo sát khoa học", title);
-          renderActiveTab();
+          const lines = document.getElementById("fb-fields").value.split(/\n+/).map(l => l.trim()).filter(Boolean);
+          const fields = lines.map(line => {
+            const [lbl, spec] = line.split("|");
+            if (spec && spec.startsWith("select:")) {
+              return { label: lbl.trim(), type: "select", options: spec.slice(7).split(",").map(o => o.trim()).filter(Boolean), required: true };
+            }
+            return { label: lbl.trim(), type: (spec || "text").trim(), required: true };
+          });
+          await fetch("/api/admin/forms", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ title: document.getElementById("fb-title").value.trim(), description: document.getElementById("fb-desc").value.trim(), fields })
+          });
+          await syncAllFromCloudflare();
         });
-        document.getElementById("dir-add-form").addEventListener("submit", e => {
-          e.preventDefault();
-          const name = document.getElementById("dir-name").value.trim();
-          const contact = document.getElementById("dir-contact").value.trim();
-          if (!name || !contact) return;
-          crisisDirectory.push({ name, area: "Việt Nam", contact });
-          saveStore("sfpc_admin_directory", crisisDirectory);
-          addAudit("Cập nhật Danh bạ hỗ trợ", name);
-          renderActiveTab();
-        });
+        body.querySelectorAll("[data-toggle-form]").forEach(b => b.addEventListener("click", async () => {
+          await fetch("/api/admin/forms", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ toggleId: Number(b.dataset.toggleForm), is_open: Number(b.dataset.open) === 1 }) });
+          await syncAllFromCloudflare();
+        }));
+        body.querySelectorAll("[data-del-form]").forEach(b => b.addEventListener("click", async () => {
+          await fetch(`/api/admin/forms/${b.dataset.delForm}`, { method: "DELETE", credentials: "same-origin" });
+          await syncAllFromCloudflare();
+        }));
       } else if (activeTab === "crm") {
         body.innerHTML = `
+          <div class="panel" style="margin-bottom:18px;">
+            <div class="panel-head"><h3>Quản lý Đợt Tuyển nhân sự SFPC (Đồng bộ Trang Tham gia)</h3><span class="tag ${liveRecruitment.isOpen ? '' : 'danger'}">${liveRecruitment.isOpen ? 'ĐANG MỞ TUYỂN' : 'ĐANG ĐÓNG'}</span></div>
+            <form id="rec-cfg-form" class="form-row">
+              <div class="form-group"><label>Trạng thái cổng tuyển</label><select id="rec-open"><option value="true" ${liveRecruitment.isOpen ? 'selected' : ''}>Đang mở nhận hồ sơ</option><option value="false" ${!liveRecruitment.isOpen ? 'selected' : ''}>Đóng cổng tuyển</option></select></div>
+              <div class="form-group"><label>Hạn chót nhận hồ sơ</label><input type="text" id="rec-deadline" value="${liveRecruitment.deadline || '30/12/2026'}"></div>
+              <div class="form-group" style="grid-column:1/-1;"><label>Thông báo đợt tuyển</label><input type="text" id="rec-headline" value="${liveRecruitment.headline || 'Đợt tuyển Thành viên 8 Ban & Cộng tác viên SFPC 2026'}"></div>
+              <div style="grid-column:1/-1;"><button type="submit" class="btn-primary">Lưu cấu hình Tuyển nhân sự lên D1</button></div>
+            </form>
+          </div>
           <div class="panel">
             <div class="panel-head">
-              <h3>Tiếp nhận Hồ sơ Tuyển chọn (08 Ban) &amp; Đề xuất Đối tác</h3>
-              <button type="button" class="btn-outline" id="export-crm-csv">Xuất CSV (Ghi nhật ký)</button>
+              <h3>Hồ sơ Ứng tuyển &amp; Đề xuất Đối tác (${crmList.length})</h3>
+              <button type="button" class="btn-outline" id="crm-csv-btn">Xuất CSV</button>
             </div>
-            <form id="crm-add-form" style="margin-bottom:16px;">
-              <div class="form-row">
-                <div class="form-group"><label>Họ tên / Đối tác</label><input type="text" id="crm-name" required></div>
-                <div class="form-group"><label>Email</label><input type="email" id="crm-email" required></div>
-              </div>
-              <div class="form-row">
-                <div class="form-group"><label>Nhóm hồ sơ</label><select id="crm-type"><option value="Thành viên 08 Ban">Ứng tuyển Thành viên 08 Ban</option><option value="Cộng tác viên">Ứng tuyển Cộng tác viên</option><option value="Đề xuất Đối tác">Đề xuất Đối tác / Nhà trường</option></select></div>
-                <div class="form-group"><label>Ban chuyên môn / Ghi chú</label><select id="crm-dept">${DEPARTMENTS_8.map(d => `<option value="${d}">${d}</option>`).join("")}</select></div>
-              </div>
-              <button type="submit" class="btn-primary">Ghi nhận hồ sơ</button>
-            </form>
-            ${crmList.length ? `<table class="data-table"><thead><tr><th>Ứng viên / Đối tác</th><th>Email</th><th>Nhóm</th><th>Ban phụ trách</th><th>Trạng thái</th></tr></thead><tbody>${crmList.map((r, i) => `<tr><td><strong>${r.name}</strong></td><td>${r.email}</td><td>${r.type}</td><td>${r.dept}</td><td><button type="button" class="btn-outline" data-crm-next="${i}" style="padding:3px 9px;font-size:0.75rem;">${r.status}</button></td></tr>`).join("")}</tbody></table>` : `<p style="font-size:0.85rem;color:var(--text-muted);">Chưa có hồ sơ nào được ghi nhận.</p>`}
+            <table class="data-table">
+              <thead><tr><th>Mã</th><th>Họ tên &amp; Email</th><th>Đơn vị / Ban</th><th>Trạng thái</th><th>Cập nhật</th></tr></thead>
+              <tbody>
+                ${crmList.map((c, idx) => `<tr>
+                  <td><strong>${c.ref || "-"}</strong></td>
+                  <td>${c.name}<br><span style="font-size:0.76rem;color:var(--text-muted);">${c.email}</span></td>
+                  <td>${c.dept || c.org || "-"}</td>
+                  <td><span class="tag">${c.status}</span></td>
+                  <td style="display:flex;gap:6px;">
+                    <button type="button" class="btn-emerald" data-crm-ok="${idx}" style="padding:4px 8px;font-size:0.74rem;">Duyệt + Gửi Mail</button>
+                  </td>
+                </tr>`).join("") || `<tr><td colspan="5" style="color:var(--text-muted);">Chưa có hồ sơ nào.</td></tr>`}
+              </tbody>
+            </table>
           </div>
         `;
-        document.getElementById("crm-add-form").addEventListener("submit", e => {
+        document.getElementById("rec-cfg-form").addEventListener("submit", async e => {
           e.preventDefault();
-          const name = document.getElementById("crm-name").value.trim();
-          const email = document.getElementById("crm-email").value.trim();
-          if (!name || !email) return;
-          crmList.unshift({ name, email, type: document.getElementById("crm-type").value, dept: document.getElementById("crm-dept").value, status: "Tiếp nhận" });
-          saveStore("sfpc_admin_crm", crmList);
-          addAudit("Tiếp nhận hồ sơ CRM", `${name} (${email})`);
-          renderActiveTab();
+          const payload = {
+            isOpen: document.getElementById("rec-open").value === "true",
+            deadline: document.getElementById("rec-deadline").value.trim(),
+            headline: document.getElementById("rec-headline").value.trim()
+          };
+          await fetch("/api/admin/recruitment", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+          await syncAllFromCloudflare();
         });
-        body.querySelectorAll("[data-crm-next]").forEach(btn => {
-          btn.addEventListener("click", () => {
-            const idx = Number(btn.dataset.crmNext);
-            const flow = ["Tiếp nhận", "Mời phỏng vấn", "Trúng tuyển / Hợp tác"];
-            crmList[idx].status = flow[(flow.indexOf(crmList[idx].status) + 1) % flow.length];
-            saveStore("sfpc_admin_crm", crmList);
-            renderActiveTab();
-          });
+        document.getElementById("crm-csv-btn").addEventListener("click", () => {
+          const csv = [["Ma", "Ho ten", "Email", "Ban", "Trang thai"].join(","), ...crmList.map(c => [c.ref, c.name, c.email, c.dept, c.status].map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(","))].join("\n");
+          downloadFile("SFPC_HoSo_TuyenDung.csv", csv, "text/csv;charset=utf-8");
         });
-        document.getElementById("export-crm-csv").addEventListener("click", () => {
-          addAudit("Xuất CSV hồ sơ", `Xuất ${crmList.length} dòng dữ liệu`);
-          downloadCsv("SFPC_Ho_So.csv", [["HoTen", "Email", "Nhom", "Ban", "TrangThai"], ...crmList.map(r => [r.name, r.email, r.type, r.dept, r.status])]);
-        });
+        body.querySelectorAll("[data-crm-ok]").forEach(b => b.addEventListener("click", async () => {
+          const c = crmList[Number(b.dataset.crmOk)];
+          if (!c || !c.id) return;
+          await fetch("/api/admin/crm", { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: c.id, status: "Đã duyệt vòng hồ sơ", notifyEmail: true, email: c.email, name: c.name, ref_code: c.ref }) });
+          await syncAllFromCloudflare();
+        }));
       } else if (activeTab === "email") {
-        const selectedTpl = emailTemplates[0];
-        const preview = buildHtmlEmailPreview(selectedTpl, { ho_ten: "Quý độc giả / Ứng viên", ma_ho_so: "SFPC-202601", ban_chuyen_mon: "Ban Bảo vệ và An toàn Cộng đồng", don_vi: "Đơn vị đối tác" });
         body.innerHTML = `
           <div class="grid-2">
             <div class="panel">
-              <div class="panel-head"><h3>Soạn thảo Mẫu Email HTML 100% (sfpc@skyfirst.io.vn)</h3></div>
-              <form id="email-edit-form">
-                <div class="form-group">
-                  <label>Chọn mẫu Email HTML</label>
-                  <select id="tpl-select">${emailTemplates.map((t, i) => `<option value="${i}">${t.name}</option>`).join("")}</select>
-                </div>
-                <div class="form-group">
-                  <label>Tiêu đề Email</label>
-                  <input type="text" id="tpl-subject" value="${selectedTpl.subject}">
-                </div>
-                <div class="form-group">
-                  <label>Nội dung (hỗ trợ biến {ho_ten}, {ma_ho_so}, {ban_chuyen_mon})</label>
-                  <textarea id="tpl-body" rows="4">${selectedTpl.body}</textarea>
-                </div>
-                <div class="form-group">
-                  <label>Email người nhận thử nghiệm</label>
-                  <input type="email" id="tpl-to" placeholder="nguoinhan@example.com">
-                </div>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                  <button type="submit" class="btn-primary">Lưu mẫu HTML</button>
-                  <button type="button" class="btn-emerald" id="send-html-email-btn">Gửi Email HTML (Mô phỏng)</button>
-                </div>
-                <div id="email-send-fb" class="alert-box"></div>
+              <div class="panel-head"><h3>Gửi Bản tin Email HTML hàng loạt (${liveNewsletterSubs.length} người đăng ký)</h3></div>
+              <form id="nl-broadcast-form">
+                <div class="form-group"><label>Tiêu đề Bản tin</label><input type="text" id="bc-subj" required placeholder="[SFPC Bản tin] Chuyên đề Sức khỏe tinh thần tháng 12"></div>
+                <div class="form-group"><label>Nội dung bản tin (tự động đóng gói HTML chuẩn SFPC)</label><textarea id="bc-body" rows="5" required placeholder="Nhập nội dung bản tin..."></textarea></div>
+                <button type="submit" class="btn-primary">Gửi Bản tin HTML tới tất cả người đăng ký</button>
+                <div id="bc-fb" class="alert-box"></div>
               </form>
             </div>
             <div class="panel">
-              <div class="panel-head"><h3>Xem trước Giao diện Email HTML Thực tế</h3></div>
-              <div class="email-preview-frame" id="email-live-html">${preview.html}</div>
+              <div class="panel-head"><h3>Gửi Email HTML đơn lẻ qua Resend (sfpc@skyfirst.io.vn)</h3></div>
+              <form id="single-mail-form">
+                <div class="form-group"><label>Email người nhận</label><input type="email" id="sm-to" required placeholder="nguoinhan@gmail.com"></div>
+                <div class="form-group"><label>Tiêu đề</label><input type="text" id="sm-subj" required placeholder="[SFPC] Thư mời trao đổi chuyên môn"></div>
+                <div class="form-group"><label>Nội dung</label><textarea id="sm-body" rows="4" required></textarea></div>
+                <button type="submit" class="btn-emerald">Gửi Email HTML ngay</button>
+                <div id="sm-fb" class="alert-box"></div>
+              </form>
+            </div>
+          </div>
+          <div class="grid-2" style="margin-top:18px;">
+            <div class="panel">
+              <div class="panel-head"><h3>Danh sách Đăng ký Nhận Bản tin (${liveNewsletterSubs.length})</h3></div>
+              <table class="data-table">
+                <thead><tr><th>Email</th><th>Tên</th><th>Xóa</th></tr></thead>
+                <tbody>${liveNewsletterSubs.map(s => `<tr><td>${s.email}</td><td>${s.name || "-"}</td><td><button type="button" class="btn-outline" data-del-nl="${s.id}" style="padding:3px 8px;font-size:0.74rem;">Xóa</button></td></tr>`).join("") || `<tr><td colspan="3" style="color:var(--text-muted);">Chưa có người đăng ký.</td></tr>`}</tbody>
+              </table>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><h3>Nhật ký Gửi Email Tự động &amp; Thủ công</h3></div>
+              <table class="data-table">
+                <thead><tr><th>Người nhận</th><th>Tiêu đề</th><th>Trạng thái</th></tr></thead>
+                <tbody>${emailLogs.slice(0, 20).map(l => `<tr><td>${l.recipient || l.to}</td><td>${l.subject}</td><td><span class="tag">${l.status}</span></td></tr>`).join("") || `<tr><td colspan="3" style="color:var(--text-muted);">Chưa có email nào được gửi.</td></tr>`}</tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        document.getElementById("nl-broadcast-form").addEventListener("submit", async e => {
+          e.preventDefault();
+          const fb = document.getElementById("bc-fb");
+          const r = await fetch("/api/admin/email/broadcast", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subject: document.getElementById("bc-subj").value, body: document.getElementById("bc-body").value }) });
+          const d = await r.json();
+          fb.className = "alert-box show " + (r.ok ? "success" : "error");
+          fb.textContent = r.ok ? `Đã xử lý gửi bản tin tới ${d.sent}/${d.total} người đăng ký!` : (d.error || "Không thể gửi bản tin.");
+          if (r.ok) syncAllFromCloudflare();
+        });
+        document.getElementById("single-mail-form").addEventListener("submit", async e => {
+          e.preventDefault();
+          const fb = document.getElementById("sm-fb");
+          const r = await fetch("/api/admin/email/send", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: document.getElementById("sm-to").value, subject: document.getElementById("sm-subj").value, body: document.getElementById("sm-body").value }) });
+          const d = await r.json();
+          fb.className = "alert-box show " + (r.ok ? "success" : "error");
+          fb.textContent = r.ok ? `Trạng thái: ${d.status} (${d.provider})` : (d.error || "Lỗi gửi email.");
+          if (r.ok) syncAllFromCloudflare();
+        });
+        body.querySelectorAll("[data-del-nl]").forEach(b => b.addEventListener("click", async () => {
+          await fetch(`/api/admin/newsletter/${b.dataset.delNl}`, { method: "DELETE", credentials: "same-origin" });
+          await syncAllFromCloudflare();
+        }));
+      } else if (activeTab === "storage") {
+        const r2Objs = liveStorageInfo.r2?.objects || [];
+        const r2Pct = Math.min(100, ((liveStorageInfo.r2?.bytes || 0) / (liveStorageInfo.r2?.limitBytes || 10737418240)) * 100).toFixed(2);
+        const d1Pct = Math.min(100, ((liveStorageInfo.d1?.bytes || 0) / (liveStorageInfo.d1?.limitBytes || 5368709120)) * 100).toFixed(2);
+        body.innerHTML = `
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-label">Dung lượng R2 (Bucket <code>wed</code>)</div><div class="kpi-value" style="font-size:1.35rem;">${fmtBytes(liveStorageInfo.r2?.bytes)}</div><div class="kpi-sub">Giới hạn Free: 10 GB (${r2Pct}%)</div></div>
+            <div class="kpi-card"><div class="kpi-label">Số ảnh / tệp trên R2</div><div class="kpi-value">${r2Objs.length}</div><div class="kpi-sub">Phân phối qua /api/media/...</div></div>
+            <div class="kpi-card"><div class="kpi-label">Dung lượng D1 (<code>scrd-files</code>)</div><div class="kpi-value" style="font-size:1.35rem;">${fmtBytes(liveStorageInfo.d1?.bytes)}</div><div class="kpi-sub">Giới hạn Free: 5 GB (${d1Pct}%)</div></div>
+            <div class="kpi-card" style="display:flex;align-items:center;justify-content:center;">
+              <label class="btn-primary" style="cursor:pointer;width:100%;text-align:center;">+ Tải ảnh lên R2<input type="file" id="r2-direct-upload" accept="image/*" style="display:none;"></label>
             </div>
           </div>
           <div class="panel">
-            <div class="panel-head"><h3>Nhật ký Gửi Email HTML (${emailLogs.length})</h3></div>
-            ${emailLogs.length ? `<table class="data-table"><thead><tr><th>Thời gian</th><th>Người nhận</th><th>Tiêu đề</th><th>Định dạng</th></tr></thead><tbody>${emailLogs.slice(0, 8).map(l => `<tr><td>${l.time}</td><td>${l.to}</td><td>${l.subject}</td><td><span class="tag">HTML 100%</span></td></tr>`).join("")}</tbody></table>` : `<p style="font-size:0.85rem;color:var(--text-muted);">Chưa có email nào được gửi.</p>`}
+            <div class="panel-head"><h3>Thư viện Ảnh Cloudflare R2 (${r2Objs.length} tệp)</h3><button type="button" class="btn-outline" id="refresh-r2-btn">Cập nhật dung lượng</button></div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;">
+              ${r2Objs.map(o => `
+                <div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--bg-soft);">
+                  <img src="${o.url}" alt="${o.key}" style="width:100%;height:130px;object-fit:cover;display:block;">
+                  <div style="padding:10px;font-size:0.75rem;">
+                    <div style="font-weight:600;word-break:break-all;margin-bottom:4px;">${o.key}</div>
+                    <div style="color:var(--text-muted);margin-bottom:8px;">${fmtBytes(o.size)}</div>
+                    <div style="display:flex;gap:6px;">
+                      <button type="button" class="btn-outline" data-copy-url="${o.url}" style="padding:4px 8px;font-size:0.72rem;flex:1;">Copy link</button>
+                      <button type="button" class="btn-danger" data-del-r2="${o.key}" style="padding:4px 8px;font-size:0.72rem;">Xóa</button>
+                    </div>
+                  </div>
+                </div>
+              `).join("") || `<p style="color:var(--text-muted);">Chưa có ảnh nào được tải lên R2. Hãy bấm "+ Tải ảnh lên R2" ở trên.</p>`}
+            </div>
           </div>
         `;
-        const tplSelect = document.getElementById("tpl-select");
-        const tplSubj = document.getElementById("tpl-subject");
-        const tplBody = document.getElementById("tpl-body");
-        function refreshEmailPreview() {
-          const p = buildHtmlEmailPreview({ subject: tplSubj.value, body: tplBody.value }, { ho_ten: "Quý độc giả / Ứng viên", ma_ho_so: "SFPC-202601", ban_chuyen_mon: "Ban Bảo vệ và An toàn Cộng đồng", don_vi: "Đơn vị đối tác" });
-          document.getElementById("email-live-html").innerHTML = p.html;
-        }
-        tplSelect.addEventListener("change", () => {
-          const t = emailTemplates[Number(tplSelect.value)];
-          tplSubj.value = t.subject;
-          tplBody.value = t.body;
-          refreshEmailPreview();
+        document.getElementById("refresh-r2-btn").addEventListener("click", () => syncAllFromCloudflare());
+        document.getElementById("r2-direct-upload").addEventListener("change", async ev => {
+          const file = ev.target.files && ev.target.files[0];
+          if (!file) return;
+          const fd = new FormData();
+          fd.append("file", file);
+          fd.append("folder", "gallery");
+          await fetch("/api/admin/upload", { method: "POST", credentials: "same-origin", body: fd });
+          await syncAllFromCloudflare();
         });
-        tplSubj.addEventListener("input", refreshEmailPreview);
-        tplBody.addEventListener("input", refreshEmailPreview);
-        document.getElementById("email-edit-form").addEventListener("submit", e => {
-          e.preventDefault();
-          const idx = Number(tplSelect.value);
-          emailTemplates[idx].subject = tplSubj.value;
-          emailTemplates[idx].body = tplBody.value;
-          saveStore("sfpc_admin_emails", emailTemplates);
-          addAudit("Cập nhật mẫu Email HTML", emailTemplates[idx].name);
-          const fb = document.getElementById("email-send-fb");
-          fb.className = "alert-box show success";
-          fb.textContent = "Đã lưu thay đổi mẫu Email HTML thành công.";
-        });
-        document.getElementById("send-html-email-btn").addEventListener("click", () => {
-          const to = document.getElementById("tpl-to").value.trim();
-          const fb = document.getElementById("email-send-fb");
-          if (!to || !to.includes("@")) {
-            fb.className = "alert-box show error";
-            fb.textContent = "Vui lòng nhập email người nhận hợp lệ.";
-            return;
-          }
-          emailLogs.unshift({ time: new Date().toLocaleString("vi-VN"), to, subject: tplSubj.value });
-          saveStore("sfpc_admin_email_logs", emailLogs);
-          addAudit("Gửi Email HTML", `Tới ${to}: ${tplSubj.value}`);
-          renderActiveTab();
-        });
+        body.querySelectorAll("[data-copy-url]").forEach(b => b.addEventListener("click", () => {
+          navigator.clipboard.writeText(window.location.origin + b.dataset.copyUrl);
+          b.textContent = "Đã copy!";
+          setTimeout(() => b.textContent = "Copy link", 1200);
+        }));
+        body.querySelectorAll("[data-del-r2]").forEach(b => b.addEventListener("click", async () => {
+          await fetch(`/api/admin/media?key=${encodeURIComponent(b.dataset.delR2)}`, { method: "DELETE", credentials: "same-origin" });
+          await syncAllFromCloudflare();
+        }));
       } else if (activeTab === "org") {
         body.innerHTML = `
           <div class="panel">
@@ -1831,7 +1994,7 @@
             <form id="org-add-form" style="margin-bottom:16px;">
               <div class="form-row">
                 <div class="form-group"><label>Họ và tên thành viên</label><input type="text" id="org-m-name" required placeholder="Ví dụ: Nguyễn Minh Anh"></div>
-                <div class="form-group"><label>Đơn vị (Hội đồng / 08 Ban chuyên môn)</label><select id="org-m-unit"><option value="Ban Chủ nhiệm Câu lạc bộ">Ban Chủ nhiệm Câu lạc bộ</option><option value="Hội đồng Cố vấn Chuyên môn">Hội đồng Cố vấn Chuyên môn</option><option value="Hội đồng Kiểm định và Đạo đức Học thuật">Hội đồng Kiểm định và Đạo đức Học thuật</option>${DEPARTMENTS_8.map(d => `<option value="${d}">${d}</option>`).join("")}</select></div>
+                <div class="form-group"><label>Đơn vị (Hội đồng / 8 Ban chuyên môn)</label><select id="org-m-unit"><option value="Ban Chủ nhiệm Câu lạc bộ">Ban Chủ nhiệm Câu lạc bộ</option><option value="Hội đồng Cố vấn Chuyên môn">Hội đồng Cố vấn Chuyên môn</option><option value="Hội đồng Kiểm định và Đạo đức Học thuật">Hội đồng Kiểm định và Đạo đức Học thuật</option>${DEPARTMENTS_8.map(d => `<option value="${d}">${d}</option>`).join("")}</select></div>
               </div>
               <div class="form-row">
                 <div class="form-group"><label>Chức vụ hiển thị trên thẻ</label><input type="text" id="org-m-role" required placeholder="Ví dụ: Phó Trưởng Ban Nhân sự"></div>
@@ -1952,7 +2115,51 @@
               </form>
             </div>
           </div>
+          <div class="grid-2" style="margin-top:18px;">
+            <div class="panel">
+              <div class="panel-head"><h3>Đổi Mật khẩu &amp; Mã PIN 6 số của bạn</h3></div>
+              <form id="self-pwd-form">
+                <div class="form-row">
+                  <div class="form-group"><label>Mật khẩu mới (&ge; 8 ký tự)</label><input type="password" id="self-new-pass" required minlength="8"></div>
+                  <div class="form-group"><label>PIN 6 số mới (để trống nếu giữ nguyên)</label><input type="password" id="self-new-pin" maxlength="6" inputmode="numeric"></div>
+                </div>
+                <button type="submit" class="btn-primary">Cập nhật bảo mật cá nhân</button>
+                <div id="self-pwd-fb" class="alert-box"></div>
+              </form>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><h3>Tài khoản Quản trị &amp; Ban Chủ nhiệm (${liveAdminUsers.length})</h3></div>
+              <form id="add-admin-user-form" class="form-row" style="margin-bottom:12px;">
+                <div class="form-group"><label>Họ tên</label><input type="text" id="au-name" required></div>
+                <div class="form-group"><label>Email đăng nhập</label><input type="email" id="au-email" required></div>
+                <div class="form-group"><label>Mật khẩu (&ge; 8 ký tự)</label><input type="password" id="au-pass" required minlength="8"></div>
+                <div class="form-group"><label>Vai trò</label><select id="au-role"><option value="academic">Kiểm định Học thuật</option><option value="safety">Ban Bảo vệ</option><option value="lead">Trưởng ban</option></select></div>
+                <div style="grid-column:1/-1;"><button type="submit" class="btn-emerald">Cấp tài khoản quản trị mới</button></div>
+              </form>
+              <table class="data-table">
+                <thead><tr><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Xóa</th></tr></thead>
+                <tbody>${liveAdminUsers.map(u => `<tr><td>${u.name}</td><td>${u.email}</td><td>${u.role}</td><td>${u.role !== "chair" ? `<button type="button" class="btn-outline" data-del-au="${u.id}" style="padding:3px 8px;font-size:0.74rem;">Xóa</button>` : "Chủ nhiệm"}</td></tr>`).join("")}</tbody>
+              </table>
+            </div>
+          </div>
         `;
+        document.getElementById("self-pwd-form").addEventListener("submit", async e => {
+          e.preventDefault();
+          const fb = document.getElementById("self-pwd-fb");
+          const r = await fetch("/api/admin/change-password", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ newPassword: document.getElementById("self-new-pass").value, newPin: document.getElementById("self-new-pin").value.trim() }) });
+          const d = await r.json();
+          fb.className = "alert-box show " + (r.ok ? "success" : "error");
+          fb.textContent = r.ok ? "Đã cập nhật mật khẩu / PIN mới thành công!" : (d.error || "Không thể đổi mật khẩu.");
+        });
+        document.getElementById("add-admin-user-form").addEventListener("submit", async e => {
+          e.preventDefault();
+          await fetch("/api/admin/users", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: document.getElementById("au-name").value, email: document.getElementById("au-email").value, password: document.getElementById("au-pass").value, role: document.getElementById("au-role").value }) });
+          await syncAllFromCloudflare();
+        });
+        body.querySelectorAll("[data-del-au]").forEach(b => b.addEventListener("click", async () => {
+          await fetch(`/api/admin/users/${b.dataset.delAu}`, { method: "DELETE", credentials: "same-origin" });
+          await syncAllFromCloudflare();
+        }));
         async function syncMaintenanceToCloudflare(nextEnabled) {
           const msg = document.getElementById("maint-msg").value.trim() || siteConfig.maintenanceMsg;
           const eta = document.getElementById("maint-eta").value.trim();
@@ -1994,12 +2201,15 @@
         }
         document.getElementById("toggle-maint-btn").addEventListener("click", () => syncMaintenanceToCloudflare(!siteConfig.maintenance));
         document.getElementById("save-maint-msg-btn").addEventListener("click", () => syncMaintenanceToCloudflare(siteConfig.maintenance));
-        document.getElementById("legal-edit-form").addEventListener("submit", e => {
+        document.getElementById("legal-edit-form").addEventListener("submit", async e => {
           e.preventDefault();
           siteConfig.termsVersion = document.getElementById("leg-tv").value.trim();
           siteConfig.privacyVersion = document.getElementById("leg-pv").value.trim();
           siteConfig.termsText = document.getElementById("leg-terms").value.trim();
           siteConfig.privacyText = document.getElementById("leg-priv").value.trim();
+          if (isCloudflareBackend) {
+            await fetch("/api/admin/legal", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ termsVersion: siteConfig.termsVersion, privacyVersion: siteConfig.privacyVersion, termsText: siteConfig.termsText, privacyText: siteConfig.privacyText }) });
+          }
           saveStore("sfpc_admin_site_cfg", siteConfig);
           addAudit("Cập nhật ĐKSD & CSBM", `ĐKSD ${siteConfig.termsVersion} / CSBM ${siteConfig.privacyVersion}`);
           renderActiveTab();
@@ -2046,6 +2256,7 @@
               }
             } catch (e) {}
             renderActiveTab();
+            syncAllFromCloudflare();
             return;
           }
           showAuthStep("pin");

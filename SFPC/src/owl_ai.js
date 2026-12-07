@@ -154,6 +154,17 @@ export async function handleAiHealth(env) {
 }
 
 export async function handleOwlExplain(request, env) {
+  if (env.DB) {
+    try {
+      const cfgRow = await env.DB.prepare("SELECT value FROM sfpc_site_settings WHERE key = 'owl_config'").first();
+      if (cfgRow?.value) {
+        const cfg = JSON.parse(cfgRow.value);
+        if (cfg.enabled === false) {
+          return Response.json({ title: "Cú Tri Thức đang tạm tắt", explain: "Quản trị viên SFPC đang tạm tắt tra cứu AI tự động.", example: "", tip: "", mood: "thinking", provider: "disabled" });
+        }
+      }
+    } catch {}
+  }
   const body = await request.json().catch(() => ({}));
   const query = String(body.query || "").replace(/\s+/g, " ").trim();
   const context = String(body.context || "").slice(0, 200);

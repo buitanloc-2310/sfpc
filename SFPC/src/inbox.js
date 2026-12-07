@@ -113,3 +113,36 @@ export async function handleInboxDelete(request, env) {
   await env.DB.prepare("DELETE FROM anon_inbox_threads WHERE code = ?").bind(thread.code).run();
   return Response.json({ ok: true });
 }
+
+export async function listAdminInboxThreads(env) {
+  if (!env.DB) return Response.json({ threads: [] });
+  try {
+    const encKey = env.INBOX_ENCRYPTION_KEY || env.SESSION_SECRET || "SFPC-INBOX-AES-KEY";
+    const threads = await env.DB.prepare("SELECT code, topic, is_escalated, allow_public, created_at, expires_at FROM anon_inbox_threads ORDER BY is_escalated DESC, id DESC LIMIT 50").all();
+    const out = [];
+    for (const t of (threads.results || [])) {
+      const msgsRes = await env.DB.prepare("SELECT sender_role, ciphertext_b64, iv_b64, created_at FROM anon_inbox_messages WHERE thread_code = ? ORDER BY id ASC").bind(t.code).all();
+      const messages = [];
+      for (const m of (msgsRes.results || [])) {
+        try {
+          const text = await decryptAesGcm(m.ciphertext_b64, m.iv_b64, encKey);
+          messages.push({ role: m.sender_role, text, time: m.created_at });
+        } catch {
+          messages.push({ role: m.sender_role, text: "[Không giải mã được — kiểm tra INBOX_ENCRYPTION_KEY]", time: m.created_at });
+        }
+      }
+      out.push({
+        code: t.code,
+        topic: t.topic,
+        escalated: Boolean(t.is_escalated),
+        allowPublic: Boolean(t.allow_public),
+        createdAt: t.created_at,
+        expiresAt: t.expires_at,
+        messages
+      });
+    }
+    return Response.json({ threads: out });
+  } catch (err) {
+    return Response.json({ threads: [], error: err?.message });
+  }
+}

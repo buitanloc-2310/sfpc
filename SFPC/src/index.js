@@ -1,7 +1,7 @@
 import { handleOwlExplain, handleAiHealth } from "./owl_ai.js";
 import { requireAdmin, handleAuthStatus, handleFirstRunSetup, handleVerifyPin, handleLogin, handleRecover, handleLogout } from "./auth.js";
 import { handleInboxSend, handleInboxLookup, handleInboxReply, handleInboxDelete } from "./inbox.js";
-import { handlePublicSubmission, handleAdminApi } from "./cms.js";
+import { handlePublicBootstrap, handleNewsletterSubscribe, handlePublicFormSubmit, handlePublicSubmission, handleAdminApi } from "./cms.js";
 import { render404Page, renderMaintenancePage, render403Page, render500Page } from "./error_pages.js";
 
 export default {
@@ -25,6 +25,9 @@ export default {
     if (pathname === "/api/inbox/lookup" && request.method === "POST") return handleInboxLookup(request, env);
     if (pathname === "/api/inbox/reply" && request.method === "POST") return handleInboxReply(request, env, false);
     if (pathname === "/api/inbox/delete" && request.method === "POST") return handleInboxDelete(request, env);
+    if (pathname === "/api/public/bootstrap" && request.method === "GET") return handlePublicBootstrap(env);
+    if (pathname === "/api/public/newsletter" && request.method === "POST") return handleNewsletterSubscribe(request, env);
+    if (pathname === "/api/public/form-submit" && request.method === "POST") return handlePublicFormSubmit(request, env);
     if (pathname === "/api/public/join" && request.method === "POST") return handlePublicSubmission(request, env, "join");
     if (pathname === "/api/public/contact" && request.method === "POST") return handlePublicSubmission(request, env, "contact");
     if (pathname === "/api/public/team" && request.method === "GET") {
