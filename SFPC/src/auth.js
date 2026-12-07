@@ -9,9 +9,12 @@ export async function requireAdmin(request, env) {
   return verifySessionToken(token, secret);
 }
 
-export async function handleAuthStatus(env) {
+export async function handleAuthStatus(request, env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS admin_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, role TEXT NOT NULL DEFAULT 'chair', department TEXT NOT NULL DEFAULT 'Ban Chủ nhiệm Câu lạc bộ', salt TEXT NOT NULL, password_hash TEXT NOT NULL, pin_hash TEXT NOT NULL, recovery_hashes TEXT NOT NULL DEFAULT '[]', failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   const row = await env.DB.prepare("SELECT COUNT(*) as c FROM admin_users").first();
-  return Response.json({ initialized: (row?.c || 0) > 0 });
+  const session = await requireAdmin(request, env);
+  return Response.json({ initialized: (row?.c || 0) > 0, authenticated: Boolean(session), user: session ? { name: session.name, email: session.email, role: session.role, dept: session.dept } : null });
 }
 
 export async function handleFirstRunSetup(request, env) {

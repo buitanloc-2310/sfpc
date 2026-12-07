@@ -34,9 +34,25 @@ export default {
     if (pathname === "/api/inbox/delete" && request.method === "POST") return handleInboxDelete(request, env);
     if (pathname === "/api/public/join" && request.method === "POST") return handlePublicSubmission(request, env, "join");
     if (pathname === "/api/public/contact" && request.method === "POST") return handlePublicSubmission(request, env, "contact");
+    if (pathname === "/api/public/team" && request.method === "GET") {
+      try {
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS org_members (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, unit TEXT NOT NULL, role TEXT NOT NULL, pill_color TEXT NOT NULL DEFAULT 'pill-blue', photo_url TEXT DEFAULT '', email TEXT DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+        const rows = await env.DB.prepare("SELECT id, name, unit, role, pill_color, photo_url FROM org_members ORDER BY id DESC").all();
+        return Response.json({ members: rows.results || [] });
+      } catch { return Response.json({ members: [] }); }
+    }
+    if (pathname.startsWith("/api/media/") && request.method === "GET" && env.STORAGE) {
+      const key = pathname.replace("/api/media/", "");
+      const obj = await env.STORAGE.get(key);
+      if (!obj) return new Response("Not found", { status: 404 });
+      const headers = new Headers();
+      obj.writeHttpMetadata(headers);
+      headers.set("Cache-Control", "public, max-age=86400");
+      return new Response(obj.body, { headers });
+    }
 
     // 2. Auth APIs
-    if (pathname === "/api/auth/status" && request.method === "GET") return handleAuthStatus(env);
+    if (pathname === "/api/auth/status" && request.method === "GET") return handleAuthStatus(request, env);
     if (pathname === "/api/auth/setup" && request.method === "POST") return handleFirstRunSetup(request, env);
     if (pathname === "/api/auth/verify-pin" && request.method === "POST") return handleVerifyPin(request, env);
     if (pathname === "/api/auth/login" && request.method === "POST") return handleLogin(request, env);
@@ -50,10 +66,14 @@ export default {
       return handleAdminApi(request, env, admin, pathname);
     }
 
-    // 4. Admin Static Route (/admin/login and /admin -> public/admin/index.html)
-    if (pathname === "/admin" || pathname === "/admin/" || pathname === "/admin/login") {
+    // 4. Private Admin Route (/admin/login and /admin — Strictly NOINDEX, NO-STORE, Never Publicly Listed)
+    if (pathname === "/admin" || pathname === "/admin/" || pathname === "/admin/login" || pathname === "/admin/index.html") {
       const adminUrl = new URL("/admin/index.html", url.origin);
-      return env.ASSETS.fetch(new Request(adminUrl, request));
+      const assetRes = await env.ASSETS.fetch(new Request(adminUrl, request));
+      const h = new Headers(assetRes.headers);
+      h.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      h.set("Cache-Control", "no-store, no-cache, must-revalidate");
+      return new Response(assetRes.body, { status: assetRes.status, headers: h });
     }
 
     // 5. Maintenance Mode Check for Public Website

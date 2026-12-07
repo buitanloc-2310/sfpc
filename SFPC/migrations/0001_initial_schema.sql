@@ -123,6 +123,17 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS org_members (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  unit TEXT NOT NULL,
+  role TEXT NOT NULL,
+  pill_color TEXT NOT NULL DEFAULT 'pill-blue',
+  photo_url TEXT DEFAULT '',
+  email TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_inbox_expires ON anon_inbox_threads(expires_at);
 CREATE INDEX IF NOT EXISTS idx_owl_cache_exp ON owl_cache(expires_at);
 CREATE INDEX IF NOT EXISTS idx_cms_page ON cms_items(page_slug, status);

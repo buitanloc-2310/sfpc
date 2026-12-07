@@ -883,6 +883,22 @@
         fb.textContent = "Vui lòng nhập đầy đủ họ tên, email hợp lệ, mật khẩu ≥ 8 ký tự và PIN đúng 6 chữ số.";
         return;
       }
+      if (isCloudflareBackend) {
+        const res = await fetch("/api/auth/setup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, email, password: pass, pin })
+        });
+        const d = await res.json();
+        if (!res.ok) {
+          fb.className = "alert-box show error";
+          fb.textContent = d.error || "Không thể khởi tạo quản trị viên.";
+          return;
+        }
+        document.getElementById("recovery-codes-grid").innerHTML = (d.recovery_codes || []).map(c => `<div>${c}</div>`).join("");
+        showAuthStep("recovery-show");
+        return;
+      }
       const salt = "SFPC-" + Math.random().toString(36).slice(2, 10);
       const passHash = await pbkdf2Hex(pass, salt);
       const pinHash = await pbkdf2Hex(pin, salt);
@@ -911,6 +927,23 @@
         fb.textContent = "Đã vượt quá số lần thử PIN. Vui lòng dùng Mã khôi phục dự phòng.";
         return;
       }
+      if (isCloudflareBackend) {
+        const res = await fetch("/api/auth/verify-pin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pin })
+        });
+        const d = await res.json();
+        if (!res.ok) {
+          fb.className = "alert-box show error";
+          fb.textContent = d.error || "Mã PIN không chính xác.";
+          return;
+        }
+        fb.className = "alert-box";
+        document.getElementById("gate-pin-input").value = "";
+        showAuthStep("login");
+        return;
+      }
       const h = await pbkdf2Hex(pin, adminAccount.salt);
       if (h === adminAccount.pinHash) {
         pinAttempts = 0;
@@ -929,6 +962,32 @@
       const email = document.getElementById("login-email").value.trim().toLowerCase();
       const pass = document.getElementById("login-pass").value;
       const fb = document.getElementById("login-feedback");
+      if (isCloudflareBackend) {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password: pass })
+        });
+        const d = await res.json();
+        if (!res.ok) {
+          fb.className = "alert-box show error";
+          fb.textContent = d.error || "Email hoặc mật khẩu chưa đúng.";
+          return;
+        }
+        sessionUnlocked = true;
+        adminAccount = d.user || { name: email };
+        authScreen.style.display = "none";
+        workspaceEl.style.display = "grid";
+        try {
+          const tRes = await fetch("/api/admin/team");
+          if (tRes.ok) {
+            const td = await tRes.json();
+            if (Array.isArray(td.members)) orgMembers = td.members;
+          }
+        } catch (e) {}
+        renderActiveTab();
+        return;
+      }
       const h = await pbkdf2Hex(pass, adminAccount.salt);
       if (email === adminAccount.email && h === adminAccount.passHash) {
         sessionUnlocked = true;
@@ -967,7 +1026,8 @@
     });
 
     // Topbar controls
-    document.getElementById("admin-logout-btn").addEventListener("click", () => {
+    document.getElementById("admin-logout-btn").addEventListener("click", async () => {
+      if (isCloudflareBackend) { try { await fetch("/api/auth/logout", { method: "POST" }); } catch (e) {} }
       sessionUnlocked = false;
       workspaceEl.style.display = "none";
       authScreen.style.display = "flex";
@@ -1734,32 +1794,84 @@
       } else if (activeTab === "org") {
         body.innerHTML = `
           <div class="panel">
-            <div class="panel-head"><h3>Quản trị Nhân sự 08 Ban chuyên môn &amp; 02 Hội đồng</h3></div>
+            <div class="panel-head"><h3>Quản trị Nhân sự &amp; Hiển thị Trang Giới thiệu Nhân sự</h3></div>
             <form id="org-add-form" style="margin-bottom:16px;">
               <div class="form-row">
-                <div class="form-group"><label>Họ tên thành viên</label><input type="text" id="org-m-name" required></div>
-                <div class="form-group"><label>Đơn vị (Hội đồng / Ban chuyên môn)</label><select id="org-m-unit"><option value="Ban Chủ nhiệm Câu lạc bộ">Ban Chủ nhiệm Câu lạc bộ</option><option value="Hội đồng Cố vấn Chuyên môn">Hội đồng Cố vấn Chuyên môn</option><option value="Hội đồng Kiểm định và Đạo đức Học thuật">Hội đồng Kiểm định và Đạo đức Học thuật</option>${DEPARTMENTS_8.map(d => `<option value="${d}">${d}</option>`).join("")}</select></div>
+                <div class="form-group"><label>Họ và tên thành viên</label><input type="text" id="org-m-name" required placeholder="Ví dụ: Nguyễn Minh Anh"></div>
+                <div class="form-group"><label>Đơn vị (Hội đồng / 08 Ban chuyên môn)</label><select id="org-m-unit"><option value="Ban Chủ nhiệm Câu lạc bộ">Ban Chủ nhiệm Câu lạc bộ</option><option value="Hội đồng Cố vấn Chuyên môn">Hội đồng Cố vấn Chuyên môn</option><option value="Hội đồng Kiểm định và Đạo đức Học thuật">Hội đồng Kiểm định và Đạo đức Học thuật</option>${DEPARTMENTS_8.map(d => `<option value="${d}">${d}</option>`).join("")}</select></div>
               </div>
               <div class="form-row">
-                <div class="form-group"><label>Chức vụ / Vai trò</label><input type="text" id="org-m-role" required placeholder="Trưởng ban / Thành viên / CTV"></div>
-                <div class="form-group"><label>Email nội bộ</label><input type="email" id="org-m-email" required placeholder="ten@skyfirst.io.vn"></div>
+                <div class="form-group"><label>Chức vụ hiển thị trên thẻ</label><input type="text" id="org-m-role" required placeholder="Ví dụ: Phó Trưởng Ban Nhân sự"></div>
+                <div class="form-group"><label>Màu thẻ chức vụ</label><select id="org-m-pill"><option value="pill-blue">Xanh dương dịu</option><option value="pill-emerald">Xanh ngọc</option><option value="pill-rose">Hồng nhẹ</option><option value="pill-purple">Tím nhẹ</option><option value="pill-amber">Vàng nhẹ</option></select></div>
               </div>
-              <button type="submit" class="btn-primary">Thêm nhân sự vào Cơ cấu</button>
+              <div class="form-row">
+                <div class="form-group"><label>Tải ảnh chân dung lên R2 (hoặc dán URL ảnh bên cạnh)</label><input type="file" id="org-m-file" accept="image/png,image/jpeg,image/webp"></div>
+                <div class="form-group"><label>Link ảnh chân dung (tự điền khi tải file)</label><input type="text" id="org-m-photo" placeholder="https://... hoặc /api/media/..."></div>
+              </div>
+              <div class="form-group"><label>Email nội bộ</label><input type="email" id="org-m-email" placeholder="ten@skyfirst.io.vn"></div>
+              <button type="submit" class="btn-primary">Lưu nhân sự lên Trang Giới thiệu Nhân sự</button>
             </form>
-            ${orgMembers.length ? `<table class="data-table"><thead><tr><th>Họ tên</th><th>Đơn vị</th><th>Vai trò</th><th>Email</th></tr></thead><tbody>${orgMembers.map(m => `<tr><td><strong>${m.name}</strong></td><td>${m.unit}</td><td><span class="tag">${m.role}</span></td><td>${m.email}</td></tr>`).join("")}</tbody></table>` : `<p style="font-size:0.85rem;color:var(--text-muted);">Chưa bổ sung danh sách nhân sự cụ thể. Hãy thêm thành viên từng Ban hoặc Hội đồng ở biểu mẫu trên.</p>`}
+            ${orgMembers.length ? `<table class="data-table"><thead><tr><th>Ảnh</th><th>Họ tên</th><th>Đơn vị</th><th>Chức vụ</th><th>Xóa</th></tr></thead><tbody>${orgMembers.map((m, i) => `<tr><td>${m.photo_url ? `<img src="${m.photo_url}" style="width:42px;height:42px;object-fit:cover;border-radius:8px;">` : "—"}</td><td><strong>${m.name}</strong></td><td>${m.unit}</td><td><span class="tag">${m.role}</span></td><td><button type="button" class="btn-outline" data-del-org="${i}" style="padding:3px 8px;font-size:0.74rem;">Xóa</button></td></tr>`).join("")}</tbody></table>` : `<p style="font-size:0.85rem;color:var(--text-muted);">Chưa có nhân sự nào. Thêm thành viên kèm ảnh chân dung và màu thẻ chức vụ để hiển thị trên trang Giới thiệu nhân sự.</p>`}
           </div>
         `;
-        document.getElementById("org-add-form").addEventListener("submit", e => {
+        const fileInp = document.getElementById("org-m-file");
+        const photoInp = document.getElementById("org-m-photo");
+        if (fileInp) {
+          fileInp.addEventListener("change", async () => {
+            const file = fileInp.files && fileInp.files[0];
+            if (!file) return;
+            try {
+              const fd = new FormData();
+              fd.append("file", file);
+              const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
+              if (res.ok) {
+                const d = await res.json();
+                if (d.url) { photoInp.value = d.url; return; }
+              }
+            } catch (err) {}
+            // Preview fallback using resized square canvas data URL
+            const reader = new FileReader();
+            reader.onload = ev => { photoInp.value = ev.target.result; };
+            reader.readAsDataURL(file);
+          });
+        }
+        document.getElementById("org-add-form").addEventListener("submit", async e => {
           e.preventDefault();
           const name = document.getElementById("org-m-name").value.trim();
           const unit = document.getElementById("org-m-unit").value;
           const role = document.getElementById("org-m-role").value.trim();
+          const pill_color = document.getElementById("org-m-pill").value;
+          const photo_url = photoInp.value.trim();
           const email = document.getElementById("org-m-email").value.trim();
-          if (!name || !role || !email) return;
-          orgMembers.unshift({ name, unit, role, email });
+          if (!name || !role) return;
+          const member = { name, unit, role, pill_color, photo_url, email };
+          try {
+            const res = await fetch("/api/admin/team", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(member)
+            });
+            if (res.ok) {
+              const d = await res.json();
+              if (d.id) member.id = d.id;
+            }
+          } catch (err) {}
+          orgMembers.unshift(member);
           saveStore("sfpc_admin_org", orgMembers);
-          addAudit("Cập nhật nhân sự cơ cấu", `${name} – ${unit}`);
+          addAudit("Thêm nhân sự trang Giới thiệu", `${name} – ${role}`);
           renderActiveTab();
+        });
+        body.querySelectorAll("[data-del-org]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const idx = Number(btn.dataset.delOrg);
+            const target = orgMembers[idx];
+            if (target && target.id) {
+              try { await fetch(`/api/admin/team/${target.id}`, { method: "DELETE" }); } catch (err) {}
+            }
+            orgMembers.splice(idx, 1);
+            saveStore("sfpc_admin_org", orgMembers);
+            renderActiveTab();
+          });
         });
       } else if (activeTab === "legal") {
         body.innerHTML = `
@@ -1822,13 +1934,42 @@
       }
     }
 
+    let isCloudflareBackend = false;
+    async function detectLiveBackend() {
+      try {
+        const res = await fetch("/api/auth/status");
+        if (res.ok && (res.headers.get("content-type") || "").includes("application/json")) {
+          const data = await res.json();
+          isCloudflareBackend = true;
+          if (data.authenticated) {
+            sessionUnlocked = true;
+            adminAccount = data.user || { name: "Quản trị viên SFPC" };
+            authScreen.style.display = "none";
+            workspaceEl.style.display = "grid";
+            try {
+              const tRes = await fetch("/api/admin/team");
+              if (tRes.ok) {
+                const td = await tRes.json();
+                if (Array.isArray(td.members)) orgMembers = td.members;
+              }
+            } catch (e) {}
+            renderActiveTab();
+            return;
+          }
+          showAuthStep(data.initialized ? "pin" : "setup");
+          return;
+        }
+      } catch (e) {}
+      if (!adminAccount) showAuthStep("setup");
+      else showAuthStep("pin");
+    }
+
     window.addEventListener("DOMContentLoaded", () => {
       try {
         const t = localStorage.getItem("sfpc_admin_theme");
         if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
       } catch (e) {}
-      if (!adminAccount) showAuthStep("setup");
-      else showAuthStep("pin");
+      detectLiveBackend();
     });
   </script>
 </body>

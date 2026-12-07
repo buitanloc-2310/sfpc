@@ -84,5 +84,38 @@ export async function handleAdminApi(request, env, admin, pathname) {
     return Response.json({ exported_at: new Date().toISOString(), cms: cms.results, crm: crm.results, tasks: tasks.results, owl_rules: rules.results, settings: settings.results });
   }
 
+  if (pathname === "/api/admin/team" && request.method === "GET") {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS org_members (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, unit TEXT NOT NULL, role TEXT NOT NULL, pill_color TEXT NOT NULL DEFAULT 'pill-blue', photo_url TEXT DEFAULT '', email TEXT DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    const rows = await env.DB.prepare("SELECT * FROM org_members ORDER BY id DESC").all();
+    return Response.json({ members: rows.results || [] });
+  }
+
+  if (pathname === "/api/admin/team" && request.method === "POST") {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS org_members (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, unit TEXT NOT NULL, role TEXT NOT NULL, pill_color TEXT NOT NULL DEFAULT 'pill-blue', photo_url TEXT DEFAULT '', email TEXT DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    const m = await request.json().catch(() => ({}));
+    if (!m.name || !m.role) return Response.json({ error: "Thiếu họ tên hoặc chức vụ." }, { status: 400 });
+    const res = await env.DB.prepare(
+      "INSERT INTO org_members (name, unit, role, pill_color, photo_url, email) VALUES (?, ?, ?, ?, ?, ?)"
+    ).bind(m.name.trim(), m.unit || "Ban Chủ nhiệm Câu lạc bộ", m.role.trim(), m.pill_color || "pill-blue", m.photo_url || "", m.email || "").run();
+    return Response.json({ ok: true, id: res.meta?.last_row_id });
+  }
+
+  if (pathname.startsWith("/api/admin/team/") && request.method === "DELETE") {
+    const id = pathname.split("/").pop();
+    await env.DB.prepare("DELETE FROM org_members WHERE id = ?").bind(id).run();
+    return Response.json({ ok: true });
+  }
+
+  if (pathname === "/api/admin/upload" && request.method === "POST") {
+    if (!env.STORAGE) return Response.json({ error: "Chưa gắn R2 bucket." }, { status: 500 });
+    const fd = await request.formData();
+    const file = fd.get("file");
+    if (!file || typeof file === "string") return Response.json({ error: "Thiếu tệp ảnh." }, { status: 400 });
+    const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const key = `team/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    await env.STORAGE.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type || "image/png" } });
+    return Response.json({ ok: true, url: `/api/media/${key}` });
+  }
+
   return Response.json({ error: "Không tìm thấy endpoint quản trị." }, { status: 404 });
 }
