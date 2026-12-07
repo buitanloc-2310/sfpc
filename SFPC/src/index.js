@@ -13,12 +13,20 @@ function maintenanceHtml(msg) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
 
     // 1. Public APIs
-    if (pathname === "/api/owl-explain" && request.method === "POST") return handleOwlExplain(request, env);
+    if (pathname === "/api/owl-explain" && request.method === "POST") {
+      if (env.DB && ctx) {
+        ctx.waitUntil(Promise.all([
+          env.DB.prepare("DELETE FROM anon_inbox_threads WHERE expires_at <= datetime('now')").run().catch(() => {}),
+          env.DB.prepare("DELETE FROM owl_cache WHERE expires_at <= datetime('now')").run().catch(() => {})
+        ]));
+      }
+      return handleOwlExplain(request, env);
+    }
     if (pathname === "/api/inbox/send" && request.method === "POST") return handleInboxSend(request, env);
     if (pathname === "/api/inbox/lookup" && request.method === "POST") return handleInboxLookup(request, env);
     if (pathname === "/api/inbox/reply" && request.method === "POST") return handleInboxReply(request, env, false);
