@@ -4,6 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cổng Quản trị &amp; Nghiệp vụ SFPC | sfpc.skyfirst.io.vn</title>
+    <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="apple-touch-icon" href="/assets/favicon.png">
+  <meta property="og:title" content="SFPC – Câu lạc bộ Tâm lý Xã hội Sky First">
+  <meta property="og:description" content="Không gian học thuật, nghiên cứu tâm lý xã hội, Hộp thư Tâm lý Ẩn danh &amp; Bảo vệ Trẻ em trực thuộc Hệ sinh thái Sky First.">
+  <meta property="og:image" content="https://sfpc.skyfirst.io.vn/assets/sfpc-logo.webp">
+  <meta property="og:url" content="https://sfpc.skyfirst.io.vn">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
@@ -569,6 +575,7 @@
         <img src="/assets/sfpc-logo.webp" alt="Logo SFPC">
         <h1 id="auth-title">Khởi tạo Quản trị Lần đầu</h1>
         <p id="auth-subtitle">Cổng Quản trị &amp; Nghiệp vụ Nội bộ SFPC &bull; Hệ sinh thái Sky First</p>
+        <div style="margin-top:10px;"><a href="/" class="btn-outline" style="padding:5px 12px;font-size:0.78rem;">&larr; Trở về Website SFPC</a></div>
       </div>
 
       <!-- First-Run Setup Form (shown when no admin exists yet) -->
@@ -731,6 +738,7 @@
         </div>
 
         <div class="topbar-right">
+          <a href="/" class="btn-outline" style="padding:6px 11px;font-size:0.78rem;" title="Quay về trang công khai SFPC">&larr; Trở về Website</a>
           <select id="role-view-select" class="role-pill" title="Chuyển góc nhìn theo vai trò & Ban">
             <option value="chair">Góc nhìn: Chủ nhiệm CLB</option>
             <option value="academic">Góc nhìn: Phó CN Chuyên môn / Kiểm định</option>
@@ -1116,22 +1124,38 @@
           </div>
         `;
       } else if (activeTab === "workspace") {
+        const completedCount = tasksList.filter(t => t.stage === "Hoàn thành").length;
+        const wsFilter = window._wsDeptFilter || "all";
+        const visibleTasks = wsFilter === "all" ? tasksList : tasksList.filter(t => t.dept === wsFilter);
         body.innerHTML = `
-          <div class="panel">
-            <div class="panel-head">
-              <h3>Bảo vệ Kiệt sức &amp; Điều phối Nghiệp vụ Cá nhân</h3>
-              <button type="button" class="btn-outline" id="toggle-burnout-btn">${burnoutGuard.status === "rest" ? "Chế độ: Đang Nghỉ ôn thi / Giảm tải (Bấm để mở lại)" : "Chế độ: Đang Trực ban (Bấm bật Nghỉ ôn thi)"}</button>
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Nhiệm kỳ Thành viên</div>
+              <div class="kpi-value" style="font-size:1.35rem;padding-top:6px;">${adminAccount ? adminAccount.name : "Thành viên SFPC"}</div>
+              <div class="kpi-sub">Đã hoàn thành ${completedCount} / ${tasksList.length} đầu việc</div>
             </div>
-            <p style="font-size:0.85rem;color:var(--text-secondary);">Giới hạn tối đa <strong>${burnoutGuard.maxWeeklyCases} ca hộp thư ẩn danh/tuần</strong> cho mỗi thành viên Ban 07 nhằm phòng ngừa chấn thương tâm lý thứ cấp.</p>
+            <div class="kpi-card">
+              <div class="kpi-label">Bảo vệ Kiệt sức (Ban 07)</div>
+              <div class="kpi-value" style="font-size:1.25rem;padding-top:6px;">${burnoutGuard.status === "rest" ? "Nghỉ ôn thi" : "Đang trực ban"}</div>
+              <div class="kpi-sub">Tối đa ${burnoutGuard.maxWeeklyCases} ca hộp thư / tuần</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Cổng Nghiệp vụ Hệ sinh thái</div>
+              <div class="kpi-value" style="font-size:1.2rem;padding-top:6px;"><a href="https://nghiepvu.skyfirst.io.vn" target="_blank" rel="noopener noreferrer">nghiepvu.skyfirst.io.vn</a></div>
+              <div class="kpi-sub">Liên thông Trung tâm Nghiệp vụ Số</div>
+            </div>
+            <div class="kpi-card" style="display:flex;align-items:center;justify-content:center;">
+              <button type="button" class="btn-outline" id="toggle-burnout-btn" style="width:100%;">${burnoutGuard.status === "rest" ? "Mở lại lịch trực ban" : "Bật Nghỉ ôn thi / Giảm tải"}</button>
+            </div>
           </div>
 
           <div class="grid-2">
             <div class="panel">
-              <div class="panel-head"><h3>Giao / Nhận Đầu việc 08 Ban</h3></div>
+              <div class="panel-head"><h3>Giao / Nhận Đầu việc &amp; Nộp Bản nháp (08 Ban)</h3></div>
               <form id="task-create-form">
                 <div class="form-group">
                   <label>Tên đầu việc nghiệp vụ</label>
-                  <input type="text" id="task-title" required placeholder="Ví dụ: Dịch tóm tắt báo cáo UNESCO / Trực hộp thư thứ 5">
+                  <input type="text" id="task-title" required placeholder="Ví dụ: Biên soạn chuyên đề An toàn số / Trực hộp thư thứ 5">
                 </div>
                 <div class="form-row">
                   <div class="form-group">
@@ -1139,32 +1163,68 @@
                     <select id="task-dept">${DEPARTMENTS_8.map(d => `<option value="${d}">${d}</option>`).join("")}</select>
                   </div>
                   <div class="form-group">
+                    <label>Hạn chót (Deadline)</label>
+                    <input type="date" id="task-deadline">
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label>Link bản nháp / Tài liệu nộp duyệt</label>
+                    <input type="url" id="task-link" placeholder="https://docs.google.com/... hoặc link tài liệu">
+                  </div>
+                  <div class="form-group">
                     <label>Trạng thái quy trình</label>
                     <select id="task-stage">
                       <option value="Đang thực hiện">Đang thực hiện</option>
                       <option value="Chờ Hội đồng Kiểm định">Chờ Hội đồng Kiểm định</option>
+                      <option value="Cần chỉnh sửa">Cần chỉnh sửa</option>
                       <option value="Hoàn thành">Hoàn thành</option>
                     </select>
                   </div>
                 </div>
-                <button type="submit" class="btn-primary">Lưu đầu việc vào Bàn làm việc</button>
+                <div class="form-group">
+                  <label>Ghi chú trao đổi với Trưởng ban / Hội đồng Kiểm định</label>
+                  <input type="text" id="task-note" placeholder="Ghi chú ngắn về tiến độ hoặc điểm cần phản biện">
+                </div>
+                <button type="submit" class="btn-primary">Lưu &amp; Nộp vào Bàn làm việc</button>
               </form>
             </div>
 
             <div class="panel">
-              <div class="panel-head"><h3>Kho Quy trình Chuẩn (SOP &amp; Biểu mẫu CLB)</h3></div>
-              <ul style="margin-left:18px;font-size:0.85rem;color:var(--text-secondary);display:grid;gap:8px;">
+              <div class="panel-head"><h3>Kho Quy trình Chuẩn (SOP) &amp; Lịch Sinh hoạt CLB</h3></div>
+              <ul style="margin-left:18px;font-size:0.84rem;color:var(--text-secondary);display:grid;gap:8px;margin-bottom:14px;">
                 <li><strong>SOP-01:</strong> Quy trình Phản biện chéo &amp; Kiểm định Đạo đức Học thuật trước xuất bản.</li>
                 <li><strong>SOP-02:</strong> Phiếu Đồng thuận Có hiểu biết (Informed Consent) cho khảo sát dưới 18 tuổi.</li>
-                <li><strong>SOP-03:</strong> Kịch bản Chuyển tuyến Khẩn cấp 111 / 113 / 115 cho Hộp thư Ẩn danh.</li>
-                <li><strong>SOP-04:</strong> Chuẩn Email HTML 100% mang nhận diện SFPC (không gửi email chữ thuần).</li>
+                <li><strong>SOP-03:</strong> Kịch bản Chuyển tuyến Khẩn cấp <strong>111</strong> (Trẻ em) / <strong>117</strong> (Người lớn) / <strong>115</strong>.</li>
+                <li><strong>SOP-04:</strong> Chuẩn Email HTML 100% từ <code>sfpc@skyfirst.io.vn</code> (không gửi email chữ thuần).</li>
               </ul>
+              <div style="padding:12px 14px;border-radius:10px;background:var(--bg-soft);border:1px solid var(--border);font-size:0.83rem;">
+                <strong>Nhịp sinh hoạt định kỳ 08 Ban:</strong><br>
+                &bull; Thứ 4 hàng tuần: Kiểm định học thuật &amp; rà soát bài viết mới.<br>
+                &bull; Thứ 6 hàng tuần: Họp điều phối liên ban &amp; kiểm tra Hộp thư Ẩn danh.<br>
+                &bull; Chủ nhật: Rà soát tiến độ dự án cộng đồng &amp; bảo vệ kiệt sức thành viên.
+              </div>
             </div>
           </div>
 
           <div class="panel">
-            <div class="panel-head"><h3>Danh sách Đầu việc đang theo dõi (${tasksList.length})</h3></div>
-            ${tasksList.length ? `<table class="data-table"><thead><tr><th>Đầu việc</th><th>Ban phụ trách</th><th>Trạng thái</th><th>Cập nhật</th></tr></thead><tbody>${tasksList.map((t, i) => `<tr><td><strong>${t.title}</strong></td><td>${t.dept}</td><td><span class="tag">${t.stage}</span></td><td><button type="button" class="btn-outline" data-advance-task="${i}" style="padding:4px 9px;font-size:0.75rem;">Chuyển bước</button></td></tr>`).join("")}</tbody></table>` : `<p style="font-size:0.85rem;color:var(--text-muted);">Chưa có đầu việc nào. Hãy tạo đầu việc mới ở khung bên trái.</p>`}
+            <div class="panel-head">
+              <h3>Bảng Đầu việc 08 Ban (${visibleTasks.length})</h3>
+              <select id="ws-dept-filter" class="role-pill">
+                <option value="all">Lọc: Tất cả 08 Ban</option>
+                ${DEPARTMENTS_8.map(d => `<option value="${d}" ${wsFilter === d ? "selected" : ""}>${d}</option>`).join("")}
+              </select>
+            </div>
+            ${visibleTasks.length ? `<table class="data-table"><thead><tr><th>Đầu việc &amp; Ghi chú</th><th>Ban phụ trách</th><th>Hạn &amp; Tài liệu</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${visibleTasks.map(t => {
+              const origIdx = tasksList.indexOf(t);
+              return `<tr>
+                <td><strong>${t.title}</strong>${t.note ? `<div style="font-size:0.76rem;color:var(--text-muted);margin-top:2px;">${t.note}</div>` : ""}</td>
+                <td>${t.dept}</td>
+                <td>${t.deadline ? `<div>${t.deadline}</div>` : ""}${t.link ? `<a href="${t.link}" target="_blank" rel="noopener noreferrer" style="font-size:0.78rem;">Mở bản nháp</a>` : `<span style="font-size:0.76rem;color:var(--text-muted);">Chưa gắn link</span>`}</td>
+                <td><span class="tag ${t.stage === 'Cần chỉnh sửa' ? 'warn' : ''}">${t.stage}</span></td>
+                <td><button type="button" class="btn-outline" data-advance-task="${origIdx}" style="padding:4px 9px;font-size:0.75rem;">Chuyển bước</button></td>
+              </tr>`;
+            }).join("")}</tbody></table>` : `<p style="font-size:0.85rem;color:var(--text-muted);">Chưa có đầu việc nào trong bộ lọc này. Hãy tạo hoặc nộp bản nháp mới ở khung trên.</p>`}
           </div>
         `;
         document.getElementById("toggle-burnout-btn").addEventListener("click", () => {
@@ -1173,21 +1233,28 @@
           addAudit("Cập nhật trạng thái trực ban", burnoutGuard.status === "rest" ? "Bật nghỉ ôn thi / giảm tải" : "Mở lại lịch trực ban");
           renderActiveTab();
         });
+        document.getElementById("ws-dept-filter").addEventListener("change", e => {
+          window._wsDeptFilter = e.target.value;
+          renderActiveTab();
+        });
         document.getElementById("task-create-form").addEventListener("submit", e => {
           e.preventDefault();
           const title = document.getElementById("task-title").value.trim();
           const dept = document.getElementById("task-dept").value;
+          const deadline = document.getElementById("task-deadline").value;
+          const link = document.getElementById("task-link").value.trim();
           const stage = document.getElementById("task-stage").value;
+          const note = document.getElementById("task-note").value.trim();
           if (!title) return;
-          tasksList.unshift({ title, dept, stage });
+          tasksList.unshift({ title, dept, deadline, link, stage, note });
           saveStore("sfpc_admin_tasks", tasksList);
-          addAudit("Giao đầu việc mới", `${title} (${dept})`);
+          addAudit("Nộp/Giao đầu việc 08 Ban", `${title} (${dept})`);
           renderActiveTab();
         });
         body.querySelectorAll("[data-advance-task]").forEach(btn => {
           btn.addEventListener("click", () => {
             const idx = Number(btn.dataset.advanceTask);
-            const flow = ["Đang thực hiện", "Chờ Hội đồng Kiểm định", "Hoàn thành"];
+            const flow = ["Đang thực hiện", "Chờ Hội đồng Kiểm định", "Cần chỉnh sửa", "Hoàn thành"];
             const cur = flow.indexOf(tasksList[idx].stage);
             tasksList[idx].stage = flow[(cur + 1) % flow.length];
             saveStore("sfpc_admin_tasks", tasksList);
@@ -1403,7 +1470,11 @@
                     <input type="number" id="owl-circuit" min="50" max="5000" value="${owlConfig.circuitLimit}">
                   </div>
                 </div>
-                <button type="submit" class="btn-primary">Lưu cấu hình Cú Tri Thức</button>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                  <button type="submit" class="btn-primary">Lưu cấu hình Cú Tri Thức</button>
+                  <button type="button" class="btn-emerald" id="test-dual-ai-btn">Kiểm tra kết nối Gemini &amp; Workers AI</button>
+                </div>
+                <div id="dual-ai-health-box" class="alert-box"></div>
               </form>
             </div>
 
@@ -1450,6 +1521,27 @@
           addAudit("Thêm từ khóa Cú Tri Thức", key);
           renderActiveTab();
         });
+        const testAiBtn = document.getElementById("test-dual-ai-btn");
+        if (testAiBtn) {
+          testAiBtn.addEventListener("click", async () => {
+            const box = document.getElementById("dual-ai-health-box");
+            box.className = "alert-box show warn";
+            box.textContent = "Đang kiểm tra kết nối trực tiếp tới /api/ai-health và /api/owl-explain...";
+            try {
+              const [hRes, tRes] = await Promise.all([
+                fetch("/api/ai-health"),
+                fetch("/api/owl-explain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: "tâm lý học xã hội", context: "admin_test" }) })
+              ]);
+              const h = await hRes.json();
+              const t = await tRes.json();
+              box.className = "alert-box show success";
+              box.innerHTML = `<strong>Trạng thái Dual-AI:</strong> Gemini Key: <strong>${h.gemini_configured ? "Đã gắn" : "Chưa gắn"}</strong> &bull; Workers AI: <strong>${h.workers_ai_bound ? "Sẵn sàng" : "Chưa gắn"}</strong> &bull; D1: <strong>${h.db_ready ? "Sẵn sàng" : "Đang khởi tạo"}</strong>.<br><strong>Thử nghiệm phản hồi (${t.provider || "ok"}):</strong> ${t.explain || "Đã phản hồi."}`;
+            } catch (err) {
+              box.className = "alert-box show warn";
+              box.textContent = "Chức năng kiểm tra trực tuyến sẽ hoạt động khi chạy trên tên miền Cloudflare (sfpc.skyfirst.io.vn).";
+            }
+          });
+        }
       } else if (activeTab === "surveys") {
         body.innerHTML = `
           <div class="grid-2">

@@ -1,4 +1,4 @@
-import { handleOwlExplain } from "./owl_ai.js";
+import { handleOwlExplain, handleAiHealth } from "./owl_ai.js";
 import { requireAdmin, handleAuthStatus, handleFirstRunSetup, handleVerifyPin, handleLogin, handleLogout } from "./auth.js";
 import { handleInboxSend, handleInboxLookup, handleInboxReply, handleInboxDelete } from "./inbox.js";
 import { handlePublicSubmission, handleAdminApi } from "./cms.js";
@@ -18,6 +18,7 @@ export default {
     const { pathname } = url;
 
     // 1. Public APIs
+    if (pathname === "/api/ai-health" && request.method === "GET") return handleAiHealth(env);
     if (pathname === "/api/owl-explain" && request.method === "POST") {
       if (env.DB && ctx) {
         ctx.waitUntil(Promise.all([
