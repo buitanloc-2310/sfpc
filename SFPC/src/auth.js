@@ -89,6 +89,29 @@ export async function handleLogin(request, env) {
   });
 }
 
+export async function handleRecover(request, env) {
+  const { code, newPassword, newPin } = await request.json().catch(() => ({}));
+  if (!code || !newPassword || newPassword.length < 8 || !/^\d{6}$/.test(String(newPin || ""))) {
+    return Response.json({ error: "Mật khẩu mới >= 8 ký tự và PIN phải đúng 6 chữ số." }, { status: 400 });
+  }
+  const admin = await env.DB.prepare("SELECT * FROM admin_users WHERE role = 'chair' LIMIT 1").first();
+  if (!admin) return Response.json({ error: "Không tìm thấy tài khoản Chủ nhiệm." }, { status: 404 });
+  const hashes = JSON.parse(admin.recovery_hashes || "[]");
+  const ch = await pbkdf2Hash(String(code).trim().toUpperCase(), admin.salt);
+  const idx = hashes.indexOf(ch);
+  if (idx === -1) return Response.json({ error: "Mã khôi phục không hợp lệ hoặc đã sử dụng." }, { status: 401 });
+
+  hashes.splice(idx, 1);
+  const newPassHash = await pbkdf2Hash(newPassword, admin.salt);
+  const newPinHash = await pbkdf2Hash(String(newPin), admin.salt);
+  await env.DB.prepare(
+    "UPDATE admin_users SET password_hash = ?, pin_hash = ?, recovery_hashes = ?, failed_attempts = 0, locked_until = 0 WHERE id = ?"
+  ).bind(newPassHash, newPinHash, JSON.stringify(hashes), admin.id).run();
+  await env.DB.prepare("INSERT INTO audit_logs (actor, action, detail) VALUES (?, ?, ?)")
+    .bind(admin.name, "Khôi phục quyền Chủ nhiệm", "Đặt lại mật khẩu và PIN 6 số bằng mã dự phòng").run();
+  return Response.json({ ok: true });
+}
+
 export async function handleLogout() {
   return new Response(JSON.stringify({ ok: true }), {
     headers: {

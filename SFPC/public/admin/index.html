@@ -573,7 +573,7 @@
     <div class="auth-card">
       <div class="auth-head">
         <img src="/assets/sfpc-logo.webp" alt="Logo SFPC">
-        <h1 id="auth-title">Khởi tạo Quản trị Lần đầu</h1>
+        <h1 id="auth-title">Cổng Mã PIN 6 Số</h1>
         <p id="auth-subtitle">Cổng Quản trị &amp; Nghiệp vụ Nội bộ SFPC &bull; Hệ sinh thái Sky First</p>
         <div style="margin-top:10px;"><a href="/" class="btn-outline" style="padding:5px 12px;font-size:0.78rem;">&larr; Trở về Website SFPC</a></div>
       </div>
@@ -613,7 +613,7 @@
       </div>
 
       <!-- Step 1: 6-Digit PIN Gate -->
-      <form id="pin-gate-form" style="display:none;" novalidate>
+      <form id="pin-gate-form" style="display:block;" novalidate>
         <div class="form-group">
           <label for="gate-pin-input" style="text-align:center;">Nhập Mã PIN 6 số bảo mật cổng quản trị</label>
           <input type="password" id="gate-pin-input" class="pin-input" maxlength="6" inputmode="numeric" required placeholder="••••••">
@@ -996,6 +996,23 @@
       const newPass = document.getElementById("rec-new-pass").value;
       const newPin = document.getElementById("rec-new-pin").value.trim();
       const fb = document.getElementById("rec-feedback");
+      if (isCloudflareBackend) {
+        const res = await fetch("/api/auth/recover", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, newPassword: newPass, newPin })
+        });
+        const d = await res.json();
+        if (!res.ok) {
+          fb.className = "alert-box show error";
+          fb.textContent = d.error || "Mã khôi phục không hợp lệ.";
+          return;
+        }
+        fb.className = "alert-box show success";
+        fb.textContent = "Đã đặt lại mật khẩu và PIN 6 số mới thành công!";
+        setTimeout(() => showAuthStep("pin"), 900);
+        return;
+      }
       const ch = await pbkdf2Hex(code, adminAccount.salt);
       const idx = (adminAccount.recHashes || []).indexOf(ch);
       if (idx === -1 || newPass.length < 8 || !/^\d{6}$/.test(newPin)) {
@@ -1949,8 +1966,7 @@
           return;
         }
       } catch (e) {}
-      if (!adminAccount) showAuthStep("setup");
-      else showAuthStep("pin");
+      showAuthStep("pin");
     }
 
     window.addEventListener("DOMContentLoaded", () => {

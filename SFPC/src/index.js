@@ -1,5 +1,5 @@
 import { handleOwlExplain, handleAiHealth } from "./owl_ai.js";
-import { requireAdmin, handleAuthStatus, handleFirstRunSetup, handleVerifyPin, handleLogin, handleLogout } from "./auth.js";
+import { requireAdmin, handleAuthStatus, handleFirstRunSetup, handleVerifyPin, handleLogin, handleRecover, handleLogout } from "./auth.js";
 import { handleInboxSend, handleInboxLookup, handleInboxReply, handleInboxDelete } from "./inbox.js";
 import { handlePublicSubmission, handleAdminApi } from "./cms.js";
 
@@ -56,6 +56,7 @@ export default {
     if (pathname === "/api/auth/setup" && request.method === "POST") return handleFirstRunSetup(request, env);
     if (pathname === "/api/auth/verify-pin" && request.method === "POST") return handleVerifyPin(request, env);
     if (pathname === "/api/auth/login" && request.method === "POST") return handleLogin(request, env);
+    if (pathname === "/api/auth/recover" && request.method === "POST") return handleRecover(request, env);
     if (pathname === "/api/auth/logout" && request.method === "POST") return handleLogout();
 
     // 3. Protected Admin APIs
